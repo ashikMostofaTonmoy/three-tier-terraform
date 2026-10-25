@@ -1,0 +1,139 @@
+# Lesson 18: build the app as Docker images, push them to ECR, and run
+# them with Docker Compose on the 18-docker-compose EC2 instance.
+#
+#   build 2 images (tag = short SHA) → push to ECR → upload the compose
+#   bundle to S3 → SSM: /opt/weather/deploy.sh <sha> → smoke test
+#
+# Compare with lesson 15's asg-deploy.yml: there, CI shipped zips and the
+# instances were replaced; here CI ships images and only the containers
+# are replaced.
+#
+# Rollback: run it manually with `release` = an older short SHA. Nothing
+# is rebuilt: those images are still in ECR.
+name: Deploy containers to EC2 (Docker Compose)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Roll back to this EXISTING release (short commit SHA). Leave empty to build and deploy the selected commit."
+        required: false
+        default: ""
+  # Uncomment to deploy on every push to main that touches the app.
+  # Left off by default: the 18-docker-compose instance usually isn't running.
+  # push:
+  #   branches: [main]
+  #   paths:
+  #     - "frontend/**"
+  #     - "backend/**"
+  #     - "database/**"
+  #     - "18-docker-compose/compose.yaml"
+  #     - "18-docker-compose/monitoring/**"
+  #     - ".github/workflows/docker-deploy.yml"
+
+permissions:
+  id-token: write # lets the job request the OIDC token AWS trusts
+  contents: read
+
+concurrency:
+  group: docker-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AWS_REGION: ${{ vars.DOCKER_AWS_REGION }}
+      PREFIX: ${{ vars.DOCKER_ECR_PREFIX }}
+      BUCKET: ${{ vars.DOCKER_DEPLOY_BUCKET }}
+      INSTANCE_ID: ${{ vars.DOCKER_INSTANCE_ID }}
+      APP_URL: ${{ vars.DOCKER_APP_URL }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.DOCKER_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.DOCKER_AWS_REGION }}
+
+      - name: Decide what to deploy
+        id: v
+        run: |
+          V="${{ inputs.release }}"
+          [ -n "$V" ] || V=${GITHUB_SHA::7}
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          # Tags are IMMUTABLE in ECR: if this SHA was already built, reuse it.
+          REPO=${PREFIX#*/}
+          if aws ecr describe-images --repository-name "$REPO/backend" --image-ids imageTag="$V" >/dev/null 2>&1; then
+            echo "build=false" >> "$GITHUB_OUTPUT"; echo "images for $V already in ECR: not rebuilding"
+          elif [ -n "${{ inputs.release }}" ]; then
+            echo "release $V has no images in ECR" >&2; exit 1
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: aws-actions/amazon-ecr-login@v2
+        if: steps.v.outputs.build == 'true'
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.v.outputs.build == 'true'
+
+      # The same Dockerfiles as on a laptop. cache-from/to keep the layer
+      # cache between runs in GitHub's cache, so an unchanged
+      # package-lock.json skips `npm ci` here too (lesson 17 §14).
+      - name: Build and push backend
+        if: steps.v.outputs.build == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          tags: ${{ env.PREFIX }}/backend:${{ steps.v.outputs.version }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build and push frontend
+        if: steps.v.outputs.build == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: true
+          build-args: BUILD_ID=${{ steps.v.outputs.version }}
+          tags: ${{ env.PREFIX }}/frontend:${{ steps.v.outputs.version }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      # compose.yaml refers to ../database/migrations, so the bundle keeps
+      # the repo's folder layout.
+      - name: Upload the compose bundle
+        if: steps.v.outputs.build == 'true'
+        run: |
+          tar -czf bundle.tgz 18-docker-compose/compose.yaml 18-docker-compose/monitoring database/migrations
+          aws s3 cp bundle.tgz "s3://$BUCKET/releases/${{ steps.v.outputs.version }}/bundle.tgz"
+
+      - name: Deploy on the instance (SSM)
+        run: |
+          V=${{ steps.v.outputs.version }}
+          CID=$(aws ssm send-command --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript --comment "deploy $V" \
+            --parameters "commands=[\"/opt/weather/deploy.sh $V\"]" \
+            --query Command.CommandId --output text)
+          echo "SSM command $CID"
+          # `aws ssm wait` gives up after 100 s; a first deploy pulls ~10 images.
+          for i in $(seq 1 60); do
+            S=$(aws ssm get-command-invocation --command-id "$CID" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
+            case "$S" in Pending|InProgress|Delayed) sleep 5 ;; *) break ;; esac
+          done
+          aws ssm get-command-invocation --command-id "$CID" --instance-id "$INSTANCE_ID" --query StandardOutputContent --output text
+          aws ssm get-command-invocation --command-id "$CID" --instance-id "$INSTANCE_ID" --query StandardErrorContent --output text >&2
+          [ "$S" = Success ] || { echo "deploy failed: $S" >&2; exit 1; }
+
+      - name: Smoke test
+        run: |
+          V=${{ steps.v.outputs.version }}
+          for i in $(seq 1 10); do
+            curl -fs "$APP_URL/health" | grep -q "\"version\":\"$V\"" || { echo "backend not on $V" >&2; exit 1; }
+            curl -fs -o /dev/null "$APP_URL/" || { echo "frontend not answering" >&2; exit 1; }
+          done
+          echo "Deployed $V: $APP_URL"

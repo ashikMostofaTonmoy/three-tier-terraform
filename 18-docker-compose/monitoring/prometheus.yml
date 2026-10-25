@@ -1,0 +1,25 @@
+# Prometheus inside Compose: every target is a container NAME on the
+# "monitoring" network, never localhost (that would be Prometheus itself).
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"] # here localhost IS Prometheus: correct
+
+  # The backend's HTTP + business metrics (backend/src/metrics.js).
+  # DNS service discovery: Docker's DNS returns one address PER replica of
+  # the "backend" service, so `docker compose up --scale backend=3` gives
+  # Prometheus three targets with no config change (README §8).
+  - job_name: backend
+    dns_sd_configs:
+      - names: ["backend"]
+        type: A
+        port: 9200
+        refresh_interval: 15s
+
+  # Per-container CPU / memory / network, from cAdvisor.
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]

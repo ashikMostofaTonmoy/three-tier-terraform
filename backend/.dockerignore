@@ -1,0 +1,7 @@
+# Never send these into the build: node_modules is rebuilt inside the image
+# for Linux (a Windows/macOS node_modules may not even run there), and .env
+# holds secrets that must never end up in an image layer.
+node_modules
+.env
+*.log
+ecosystem.config.cjs

@@ -96,9 +96,13 @@ export function startMetricsServer() {
     res.set('Content-Type', registry.contentType);
     res.end(await registry.metrics());
   });
-  // 127.0.0.1 only — Prometheus is on this same machine (README §12); this
-  // port is never opened in the security group.
-  metricsApp.listen(METRICS_PORT, '127.0.0.1', () => {
+  // 127.0.0.1 by default — Prometheus is on this same machine (README §12);
+  // this port is never opened in the security group. In a container,
+  // 127.0.0.1 is the container's OWN loopback, so the Docker lessons set
+  // METRICS_HOST=0.0.0.0 and let Prometheus reach it over a private
+  // Docker network instead (lesson 18).
+  const host = process.env.METRICS_HOST || '127.0.0.1';
+  metricsApp.listen(METRICS_PORT, host, () => {
     logger.info({ port: METRICS_PORT }, 'metrics server listening');
   });
 }

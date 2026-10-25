@@ -1,6 +1,6 @@
 # three-tier-terraform
 
-Infrastructure as Code for the "Master in DevOps" course: Terraform fundamentals, the production 3-tier VPC as code, Auto Scaling, and CI/CD to Auto Scaling Groups.
+Infrastructure as Code for the "Master in DevOps" course: Terraform fundamentals, the production 3-tier VPC as code, Auto Scaling, CI/CD to Auto Scaling Groups, and containerizing the app with Docker and Docker Compose.
 This repo recreates the exact architecture built by hand with AWS CLI
 shell scripts in [`three-tier-deployment`](https://github.com/ashikMostofaTonmoy/three-tier-deployment),
 this time as Terraform: the same Weather Board three-tier app, the same
@@ -26,7 +26,8 @@ than one giant document — Terraform earns the extra structure.
    to expect and has an **"If it breaks"** section at the end.
 4. **Some lessons depend on an earlier one still being applied** — the
    README says so at the top of its "Run it" section. The only ones:
-   `13`-`16` need lesson `12`'s AMI.
+   `13`-`16` need lesson `12`'s AMI. The Docker lessons `17`-`18` need
+   only the state bucket from `04`.
 5. **Clean up at the end of every session** — see
    [Cleaning up after every class](#cleaning-up-after-every-class). One
    command does it: `bash scripts/cleanup-everything.sh --yes`.
@@ -45,6 +46,10 @@ something could *not* be verified, the README says so in a
 - An SSH client (lesson 10 uses it for real)
 - For the CI/CD lessons: your own **fork** of this repo on GitHub, and the
   [GitHub CLI](https://cli.github.com/) (`gh`) logged in
+- For the Docker lessons (`17`-`18`): [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+  (Windows/macOS) or Docker Engine (Linux), and the
+  [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
+  for the AWS CLI (lesson 18's Grafana tunnel)
 
 ## Cost and cleanup — read this first
 
@@ -71,8 +76,10 @@ ALB is ~US$4/day, every day, until someone notices.
 ### 1. The normal way — `terraform destroy`, newest lesson first
 
 ```bash
-cd 15-github-actions-asg          && terraform destroy   # whichever lessons you applied,
-cd ../14-cicd-codepipeline        && terraform destroy   # newest first
+cd 18-docker-compose              && terraform destroy   # whichever lessons you applied,
+cd ../17-docker-fundamentals      && terraform destroy   # newest first
+cd ../15-github-actions-asg       && terraform destroy
+cd ../14-cicd-codepipeline        && terraform destroy
 cd ../13-auto-scaling-groups      && terraform destroy
 cd ../12-golden-ami               && terraform destroy   # after 13/14/15 — they launch from its AMI
 cd ../14-cicd-codepipeline/github-connection && terraform destroy   # optional: keeps you from re-approving next time
@@ -104,13 +111,13 @@ every resource this course creates **by name/tag** (`three-tier-terraform*`
 groups first (or they'd relaunch what you terminate), then load balancers,
 RDS, instances, NAT Gateways, then target groups, launch templates,
 security groups (rules revoked first, so chained groups don't block each
-other), VPCs, AMIs + snapshots, secrets, alarms, IAM roles, the GitHub
+other), VPCs, AMIs + snapshots, secrets, ECR repositories (with their images), alarms, IAM roles, the GitHub
 connection, CloudWatch dashboards, S3 buckets (every version emptied), and the lock table.
 
 ```bash
 bash scripts/cleanup-everything.sh            # DRY RUN — lists what it would delete, deletes nothing
 bash scripts/cleanup-everything.sh --yes      # delete it all
-# also delete lesson 15's GitHub repo variables and the account-wide GitHub OIDC provider:
+# also delete the CI/CD lessons' GitHub repo variables (15, 16, 18) and the account-wide GitHub OIDC provider:
 bash scripts/cleanup-everything.sh --yes --github-repo your-user/three-tier-terraform --include-github-oidc
 bash scripts/cleanup-everything.sh            # run the dry run again: it should list nothing
 ```
@@ -232,18 +239,75 @@ All `0` (assuming nothing else lives in the account) means nothing is billing.
 | Automating CI/CD Pipeline Creation with Terraform | [14](14-cicd-codepipeline/) §3; [15](15-github-actions-asg/) §3 (`github.tf`) |
 | *Extra:* deploy with GitHub CI/CD only | [15](15-github-actions-asg/) |
 
+### Docker Fundamentals & Containerizing the Three-Tier App
+
+| # | Lesson | What it covers |
+|---|---|---|
+| [17](17-docker-fundamentals/) | Docker Fundamentals | Why containers; namespaces, cgroups and layers shown live on EC2; Docker architecture; containers vs VMs (measured); installing Docker on EC2; images vs containers; **Docker networking in depth** (bridge internals: veth, Linux bridge, iptables NAT; DNS; drivers; pitfalls); Dockerfile best practices; Dockerfiles for backend and frontend (multi-stage: 223 MB → 63.6 MB); local testing; Docker Hub; ECR with scanning (135 findings → 0) |
+
+**Syllabus map — Docker Fundamentals & Containerizing**
+
+| Topic | Where it's taught |
+|---|---|
+| Introduction to Containerization — Why Move from VMs to Containers? | [17](17-docker-fundamentals/) §1 |
+| What is Docker and Docker Architecture | [17](17-docker-fundamentals/) §2 (what a container is), §3 (architecture) |
+| Docker vs Virtual Machines — Performance & Resource Comparison | [17](17-docker-fundamentals/) §4 |
+| Benefits of Containerization for Our Three-Tier Application | [17](17-docker-fundamentals/) §5 |
+| Installing Docker on EC2 Instance | [17](17-docker-fundamentals/) §6 |
+| Docker Images vs Containers | [17](17-docker-fundamentals/) §7 |
+| *Extra:* Docker networking (theory + internals) | [17](17-docker-fundamentals/) §8 |
+| Writing Dockerfile Best Practices | [17](17-docker-fundamentals/) §9 |
+| Analyzing the Backend for Containerization | [17](17-docker-fundamentals/) §10 |
+| Creating Dockerfile for the Backend Application | [17](17-docker-fundamentals/) §11 |
+| Analyzing the Frontend for Containerization | [17](17-docker-fundamentals/) §12 |
+| Creating Dockerfile for the Frontend Application | [17](17-docker-fundamentals/) §13 |
+| Multi-stage Builds for Optimization | [17](17-docker-fundamentals/) §13 |
+| Building Images for the Application | [17](17-docker-fundamentals/) §14 |
+| Testing Containers Locally | [17](17-docker-fundamentals/) §15 |
+| Pushing Images to DockerHub | [17](17-docker-fundamentals/) §16 |
+| AWS Elastic Container Registry (ECR) Setup | [17](17-docker-fundamentals/) §17.1 |
+| Pushing Images to AWS ECR | [17](17-docker-fundamentals/) §17.2-17.4 |
+
+### Docker Compose & Migrating Deployment from VMs to Containers
+
+| # | Lesson | What it covers |
+|---|---|---|
+| [18](18-docker-compose/) | Docker Compose | The whole stack in one `compose.yaml`: Postgres in a container (replacing RDS) with a volume and a migration job, three segmented networks, health-check-ordered start-up, profiles; Prometheus + Grafana + Loki + Grafana Alloy + cAdvisor; one EC2 Docker host; GitHub Actions → ECR → SSM deploy; measured deploys (~8 s gap), 19 s rollback; VM vs Docker compared |
+
+**Syllabus map — Docker Compose & Migrating to Containers**
+
+| Topic | Where it's taught |
+|---|---|
+| Introduction to Docker Compose | [18](18-docker-compose/) §1 |
+| Writing docker-compose.yml for the Three-Tier Application | [18](18-docker-compose/) §2 |
+| Migrating Database to Docker Container | [18](18-docker-compose/) §3 |
+| Managing Multi-Container Applications | [18](18-docker-compose/) §4 |
+| Docker Networks and Volumes | [18](18-docker-compose/) §5 (networking theory: [17](17-docker-fundamentals/) §8) |
+| Environment Variables Management | [18](18-docker-compose/) §6 |
+| Deploying the Full Application Stack with Docker Compose | [18](18-docker-compose/) §7 |
+| Health Checks and Container Monitoring | [18](18-docker-compose/) §8 |
+| Comparing: Traditional VM Deployment vs Docker Deployment | [18](18-docker-compose/) §14 (measured), [17](17-docker-fundamentals/) §4-5 |
+| Migrating GitHub Actions CI/CD from VMs to Docker | [18](18-docker-compose/) §12.1 |
+| Automating Docker Image Build and Push in CI/CD Pipeline | [18](18-docker-compose/) §12.2-12.4 (`docker-deploy.yml`) |
+| Deploying Containers on AWS EC2 | [18](18-docker-compose/) §11, §13 |
+| Configuring Loki to Collect Docker Container Logs | [18](18-docker-compose/) §9.1-9.2 (Grafana Alloy) |
+| Logging with Loki | [18](18-docker-compose/) §9.3 |
+| Monitoring the Dockerized Application with Prometheus & Grafana | [18](18-docker-compose/) §10 |
+
 ## Repo layout
 
 ```sh
 three-tier-terraform/
 ├── frontend/, backend/, database/    # the same Weather Board app as three-tier-deployment
+│                                      (+ a Dockerfile in frontend/ and backend/, lesson 17)
 ├── modules/                          # shared source-of-truth library (vpc, security-group,
 │                                      ec2, rds, secrets, iam, alb, alb-path-routing, asg)
 ├── scripts/cleanup-everything.sh     # delete every course resource in the AWS account
 ├── scripts/probe.sh                  # "users": request traffic + what answered (lessons 13-16)
 ├── scripts/cpu-load.sh               # CPU load on an Auto Scaling group via SSM (lesson 13)
-├── .github/workflows/                # lesson 15 (asg-deploy.yml) and 16 (blue-green-deploy.yml) — manual trigger
-├── 01-terraform-fundamentals/ .. 16-blue-green-deployment/
+├── .github/workflows/                # lesson 15 (asg-deploy.yml), 16 (blue-green-deploy.yml),
+│                                      18 (docker-deploy.yml) — manual trigger
+├── 01-terraform-fundamentals/ .. 18-docker-compose/
 │   └── modules/                      each lesson's own COPY of whichever modules it needs —
 │                                      cd in, terraform init, and it works with nothing
 │                                      outside that folder

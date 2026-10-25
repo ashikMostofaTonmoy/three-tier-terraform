@@ -105,8 +105,17 @@ app.get('/api/v1/history', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   logger.info({ pid: process.pid, port: PORT }, 'backend listening');
+});
+
+// `docker stop` (and an ECS/Kubernetes deploy) sends SIGTERM, then SIGKILL
+// 10 s later. Node running as a container's PID 1 ignores SIGTERM unless
+// the app handles it — so without this, every stop takes the full 10 s and
+// in-flight requests are cut off. Finish them, then exit.
+process.on('SIGTERM', () => {
+  logger.info('SIGTERM received, closing server');
+  server.close(() => process.exit(0));
 });
 
 startMetricsServer();

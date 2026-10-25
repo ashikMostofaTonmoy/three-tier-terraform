@@ -125,6 +125,9 @@ for k in $(a ec2 describe-key-pairs --query "KeyPairs[?starts_with(KeyName,'$P')
 say "Secrets Manager (no recovery window)"
 for s in $(a secretsmanager list-secrets --query "SecretList[?starts_with(Name,'$P/')].ARN" --output text); do act "secret ${s##*:secret:}" a secretsmanager delete-secret --secret-id "$s" --force-delete-without-recovery; done
 
+say "ECR repositories (images included)"
+for r in $(a ecr describe-repositories --query "repositories[?starts_with(repositoryName,'$P')].repositoryName" --output text); do act "ECR repository $r" a ecr delete-repository --repository-name "$r" --force; done
+
 say "CloudWatch dashboards"
 DB=$(a cloudwatch list-dashboards --dashboard-name-prefix "$P" --query 'DashboardEntries[].DashboardName' --output text)
 [ -n "$DB" ] && act "dashboards $DB" a cloudwatch delete-dashboards --dashboard-names $DB
@@ -172,9 +175,9 @@ for t in $(a dynamodb list-tables --query "TableNames[?starts_with(@,'$P')]" --o
 
 if [ -n "$GH_REPO" ]; then
   say "GitHub repo variables on $GH_REPO"
-  # lesson 15's variables, then lesson 16's (BG_*) — only the ones that exist
+  # lesson 15's variables, lesson 16's (BG_*), lesson 18's (DOCKER_*) — only the ones that exist
   EXISTING=$(gh variable list --repo "$GH_REPO" --json name --jq '.[].name' 2>/dev/null)
-  for v in AWS_REGION AWS_ROLE_ARN RELEASES_BUCKET BACKEND_ASG FRONTEND_ASG APP_URL            BG_AWS_REGION BG_AWS_ROLE_ARN BG_RELEASES_BUCKET BG_BLUE_ASG BG_GREEN_ASG            BG_BLUE_TG_ARN BG_GREEN_TG_ARN BG_RULE_ARN BG_FRONTEND_ASG BG_APP_URL; do
+  for v in AWS_REGION AWS_ROLE_ARN RELEASES_BUCKET BACKEND_ASG FRONTEND_ASG APP_URL            BG_AWS_REGION BG_AWS_ROLE_ARN BG_RELEASES_BUCKET BG_BLUE_ASG BG_GREEN_ASG            BG_BLUE_TG_ARN BG_GREEN_TG_ARN BG_RULE_ARN BG_FRONTEND_ASG BG_APP_URL \n           DOCKER_AWS_REGION DOCKER_AWS_ROLE_ARN DOCKER_ECR_PREFIX DOCKER_DEPLOY_BUCKET DOCKER_INSTANCE_ID DOCKER_APP_URL; do
     echo "$EXISTING" | grep -qx "$v" && act "variable $v" gh variable delete "$v" --repo "$GH_REPO"
   done
 fi

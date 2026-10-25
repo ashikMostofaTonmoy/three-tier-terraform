@@ -1,0 +1,28 @@
+# Nginx inside the frontend container. The official nginx image runs
+# envsubst on /etc/nginx/templates/*.template at start-up, so
+# ${BACKEND_URL} below becomes the real address (default set in the
+# Dockerfile: http://backend:3000 — "backend" is the backend container's
+# name on the shared Docker network, resolved by Docker's built-in DNS).
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # The browser only ever talks to this origin; Nginx forwards the API
+    # calls to the backend container — the same job the ALB path rule does
+    # in lessons 13-16.
+    location /api/ {
+        proxy_pass ${BACKEND_URL};
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    location = /health {
+        proxy_pass ${BACKEND_URL};
+        add_header Cache-Control "no-store";
+    }
+
+    location / {
+        try_files $uri /index.html;
+    }
+}

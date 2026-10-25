@@ -618,3 +618,10 @@ bash scripts/cleanup-everything.sh --yes --github-repo <you>/three-tier-terrafor
   lesson 15 §3: branch not allowed, or `github_immutable_sub_prefix` empty.
 - **After `terraform apply`, users are back on blue** — someone removed
   `ignore_changes = [action]` from the weighted rule (§9.8).
+
+## Next
+
+[17 — Docker Fundamentals](../17-docker-fundamentals/): package each tier
+as a container image instead of an AMI plus a zip, and
+[18 — Docker Compose](../18-docker-compose/): run the whole stack from
+those images.

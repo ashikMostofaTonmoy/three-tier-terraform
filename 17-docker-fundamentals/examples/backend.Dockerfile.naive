@@ -1,0 +1,8 @@
+# The "first try" backend Dockerfile — it works, and it is what NOT to ship.
+# Compare with backend/Dockerfile (lesson 17 §7). Build it from the repo root:
+#   docker build -f 17-docker-fundamentals/examples/backend.Dockerfile.naive -t backend-naive backend/
+FROM node:24
+WORKDIR /app
+COPY . .
+RUN npm install
+CMD npm start

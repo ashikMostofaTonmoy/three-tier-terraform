@@ -1,0 +1,166 @@
+# The whole Weather Board stack, one file. Lesson 18 README walks through it.
+#
+#   docker compose up -d --build                        # app only: db, backend, frontend
+#   docker compose --profile monitoring up -d --build   # + Prometheus, Grafana, Loki, Alloy, cAdvisor
+#   docker compose down                                 # stop + remove containers (volumes kept)
+#
+# Every ${VAR} comes from the shell or from .env next to this file
+# (copy .env.example). ${VAR:-x} = default x; ${VAR:?msg} = required.
+name: weather
+
+services:
+  # --- Tier 3: PostgreSQL, replacing RDS --------------------------------------
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-weather}
+    volumes:
+      # Named volume: survives `docker compose down`, image upgrades and
+      # redeploys. Postgres 18 images keep data under /var/lib/postgresql/18/.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # $$ = a literal $ for the container's shell, not Compose interpolation
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [data]
+
+  # One-shot job: apply every migration, then exit 0. The SQL files are
+  # idempotent (CREATE ... IF NOT EXISTS), so this runs on every `up`, like
+  # the psql step in the VM lessons' user_data.
+  migrate:
+    image: postgres:18-alpine
+    restart: "no"
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ../database/migrations:/migrations:ro
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        for f in /migrations/*.sql; do
+          echo "applying $$f"
+          psql -h db -U ${POSTGRES_USER:-app} -d ${POSTGRES_DB:-weather} -v ON_ERROR_STOP=1 -q -f "$$f" || exit 1
+        done
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [data]
+
+  # --- Tier 2: the API ----------------------------------------------------------
+  backend:
+    image: ${IMAGE_PREFIX:-weather}/backend:${IMAGE_TAG:-dev}
+    build: ../backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-weather}
+      APP_VERSION: ${IMAGE_TAG:-dev}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      METRICS_HOST: 0.0.0.0 # so Prometheus (another container) can scrape :9200
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # web: reached by the frontend, and the way out to Open-Meteo
+    # data: reaches the db; monitoring: scraped by Prometheus
+    networks: [web, data, monitoring]
+
+  # --- Tier 1: Nginx + the built React app -------------------------------------
+  frontend:
+    image: ${IMAGE_PREFIX:-weather}/frontend:${IMAGE_TAG:-dev}
+    build:
+      context: ../frontend
+      args:
+        BUILD_ID: ${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8088}:80" # the ONLY port the app publishes
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [web]
+
+  # --- Observability (only with --profile monitoring) ---------------------------
+  prometheus:
+    image: prom/prometheus:v3.15.1
+    profiles: [monitoring]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090" # loopback only: see README §10
+    networks: [monitoring]
+
+  loki:
+    image: grafana/loki:3.7.9
+    profiles: [monitoring]
+    restart: unless-stopped
+    command: -config.file=/etc/loki/loki.yml
+    volumes:
+      - ./monitoring/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    networks: [monitoring]
+
+  # Grafana Alloy: reads every container's stdout/stderr through the Docker
+  # API and pushes it to Loki (the successor to Promtail).
+  alloy:
+    image: grafana/alloy:v1.21.2
+    profiles: [monitoring]
+    restart: unless-stopped
+    command: run /etc/alloy/config.alloy --storage.path=/var/lib/alloy/data
+    volumes:
+      - ./monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [loki]
+    networks: [monitoring]
+
+  # Per-container CPU / memory / network metrics for Prometheus.
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.60.6
+    profiles: [monitoring]
+    restart: unless-stopped
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    networks: [monitoring]
+
+  grafana:
+    image: grafana/grafana:13.2.4
+    profiles: [monitoring]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+    volumes:
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    depends_on: [prometheus, loki]
+    networks: [monitoring]
+
+networks:
+  web: {}
+  # internal: no route to the outside world. The database can't reach the
+  # internet, and only containers on this network can reach the database.
+  data:
+    internal: true
+  monitoring: {}
+
+volumes:
+  db-data:
+  prometheus-data:
+  loki-data:
+  grafana-data:

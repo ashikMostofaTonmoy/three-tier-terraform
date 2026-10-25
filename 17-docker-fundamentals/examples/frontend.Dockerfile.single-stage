@@ -1,0 +1,9 @@
+# Single-stage frontend: build tools and source stay in the image that runs.
+# Compare with frontend/Dockerfile (multi-stage, lesson 17 §8):
+#   docker build -f 17-docker-fundamentals/examples/frontend.Dockerfile.single-stage -t frontend-single frontend/
+FROM node:24-alpine
+WORKDIR /src
+COPY . .
+RUN npm ci && npm run build
+EXPOSE 4173
+CMD ["npx", "vite", "preview", "--host", "0.0.0.0", "--port", "4173"]
