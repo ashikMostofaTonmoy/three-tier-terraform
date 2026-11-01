@@ -5,3 +5,5 @@ node_modules
 .env
 *.log
 ecosystem.config.cjs
+.git/
+.github/
