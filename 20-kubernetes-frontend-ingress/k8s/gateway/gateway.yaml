@@ -1,0 +1,18 @@
+# Gateway API, part 1: the Gateway = "a load balancer with these
+# listeners". Usually owned by the platform team. NGINX Gateway Fabric sees
+# gatewayClassName: nginx and starts an NGINX Deployment + Service for it
+# (named weather-gateway-nginx), on NodePort 30081 (helm values).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: weather-gateway
+spec:
+  gatewayClassName: nginx
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: "*.143.14.22.130.nip.io"
+      allowedRoutes:
+        namespaces:
+          from: Same # only HTTPRoutes in this namespace may attach

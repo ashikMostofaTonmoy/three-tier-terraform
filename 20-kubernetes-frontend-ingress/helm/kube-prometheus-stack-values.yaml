@@ -1,0 +1,38 @@
+# Prometheus + Grafana + Alertmanager + node-exporter + kube-state-metrics,
+# plus the Prometheus Operator (ServiceMonitor CRDs). README §13.
+# helm upgrade --install kps prometheus-community/kube-prometheus-stack --version 93.11.1 \
+#   -n monitoring --create-namespace -f helm/kube-prometheus-stack-values.yaml
+grafana:
+  admin:
+    existingSecret: grafana-admin      # created from the command line, never in Git
+    userKey: admin-user
+    passwordKey: admin-password
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard         # any ConfigMap with this label becomes a dashboard
+      searchNamespace: ALL
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      url: http://loki-gateway.monitoring.svc.cluster.local
+prometheus:
+  prometheusSpec:
+    retention: 3d
+    # Also pick up ServiceMonitors that this chart didn't create (ours, in "weather").
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+      limits: { memory: 1Gi }
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+# k3s runs these inside one k3s process, not as separate pods: scraping
+# them the usual way only produces "down" targets.
+kubeEtcd: { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }

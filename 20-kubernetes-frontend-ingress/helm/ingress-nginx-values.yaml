@@ -1,0 +1,22 @@
+# ingress-nginx as a SECOND Ingress controller next to k3s's Traefik.
+# helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx --version 4.15.1 \
+#   -n ingress-nginx --create-namespace -f helm/ingress-nginx-values.yaml
+controller:
+  ingressClassResource:
+    name: nginx        # Ingresses choose it with ingressClassName: nginx
+    default: false     # Traefik stays the cluster's default class
+  ingressClass: nginx
+  service:
+    # Traefik's LoadBalancer already holds ports 80/443 on the only node,
+    # and the cloud firewall blocks other low ports: use fixed NodePorts.
+    type: NodePort
+    nodePorts:
+      http: 30080
+      https: 30443
+  resources:
+    requests: { cpu: 50m, memory: 96Mi }
+    limits: { memory: 256Mi }
+  metrics:
+    enabled: true      # /metrics on :10254, scraped by Prometheus (README §13)
+    serviceMonitor:
+      enabled: true    # needs kube-prometheus-stack's CRDs: install that first, or upgrade after

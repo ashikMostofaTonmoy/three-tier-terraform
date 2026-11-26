@@ -1,0 +1,17 @@
+# Headless Service (clusterIP: None): no virtual IP, no load balancing.
+# DNS answers with the pod's own IP, and gives each StatefulSet pod a stable
+# name: postgres-0.postgres.weather.svc.cluster.local. Clients just use
+# "postgres" (README §6.3).
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels:
+    app: postgres
+spec:
+  clusterIP: None
+  selector:
+    app: postgres
+  ports:
+    - name: postgres
+      port: 5432

@@ -1,0 +1,118 @@
+# Lesson 20: build both images, push them to Docker Hub, and roll them out
+# to the Kubernetes Deployments of lessons 19-20.
+#
+#   build 2 images (tag = short SHA) -> push -> kubectl set image (rolling
+#   update) -> wait for the rollout -> smoke test through the Ingress
+#
+# Compare with lesson 18's docker-deploy.yml: there, CI ran `docker compose
+# up` on one host over SSM; here it asks Kubernetes for a rolling update,
+# and Kubernetes replaces the pods one at a time.
+#
+# Rollback: run it manually with `release` = an older short SHA (its images
+# are still on Docker Hub), or `kubectl rollout undo` (README §17.5).
+name: Deploy to Kubernetes
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Roll back to this EXISTING image tag (short SHA). Leave empty to build and deploy the selected commit."
+        required: false
+        default: ""
+  # Uncomment to deploy on every push to main that touches the app.
+  # push:
+  #   branches: [main]
+  #   paths: ["frontend/**", "backend/**", ".github/workflows/k8s-deploy.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k8s-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      REGISTRY_USER: ${{ vars.DOCKERHUB_USERNAME }}
+      NAMESPACE: ${{ vars.K8S_NAMESPACE }}
+      APP_URL: ${{ vars.K8S_APP_URL }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Decide what to deploy
+        id: v
+        run: |
+          V="${{ inputs.release }}"
+          [ -n "$V" ] || V=${GITHUB_SHA::7}
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          [ -n "${{ inputs.release }}" ] && echo "build=false" >> "$GITHUB_OUTPUT" || echo "build=true" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        if: steps.v.outputs.build == 'true'
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.v.outputs.build == 'true'
+
+      - name: Build and push backend
+        if: steps.v.outputs.build == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          tags: ${{ env.REGISTRY_USER }}/three-tier-backend:${{ steps.v.outputs.version }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build and push frontend
+        if: steps.v.outputs.build == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: true
+          build-args: BUILD_ID=${{ steps.v.outputs.version }}
+          tags: ${{ env.REGISTRY_USER }}/three-tier-frontend:${{ steps.v.outputs.version }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      # kubectl is preinstalled on GitHub's ubuntu runners. The kubeconfig
+      # logs in as the github-deployer ServiceAccount: it may only update
+      # Deployments in one namespace (k8s/cicd/deployer-rbac.yaml).
+      - name: Connect to the cluster
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" > ~/.kube/config
+          chmod 600 ~/.kube/config
+          kubectl -n "$NAMESPACE" get deployments
+
+      - name: Roll out the new images
+        run: |
+          V=${{ steps.v.outputs.version }}
+          # set env overrides APP_VERSION from the ConfigMap, so /health
+          # reports the new tag. Both changes land in one rollout.
+          kubectl -n "$NAMESPACE" set image deployment/backend backend=$REGISTRY_USER/three-tier-backend:$V
+          kubectl -n "$NAMESPACE" set env deployment/backend APP_VERSION=$V
+          kubectl -n "$NAMESPACE" set image deployment/frontend frontend=$REGISTRY_USER/three-tier-frontend:$V
+          kubectl -n "$NAMESPACE" rollout status deployment/backend --timeout=300s
+          kubectl -n "$NAMESPACE" rollout status deployment/frontend --timeout=300s
+
+      - name: Smoke test through the Ingress
+        run: |
+          V=${{ steps.v.outputs.version }}
+          for i in $(seq 1 10); do
+            curl -fs "$APP_URL/health" | grep -q "\"version\":\"$V\"" || { echo "backend not on $V" >&2; exit 1; }
+            curl -fs -o /dev/null "$APP_URL/" || { echo "frontend not answering" >&2; exit 1; }
+          done
+          echo "Deployed $V: $APP_URL"
+
+      - name: Roll back if the smoke test failed
+        if: failure() && steps.v.outputs.build == 'true'
+        run: |
+          kubectl -n "$NAMESPACE" rollout undo deployment/backend
+          kubectl -n "$NAMESPACE" rollout undo deployment/frontend

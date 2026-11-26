@@ -1,0 +1,13 @@
+# NGINX Gateway Fabric: a Gateway API controller, separate from Traefik.
+# Version 2.6.x because it is built for Gateway API v1.5.1, the CRD version
+# this cluster already has (installed and owned by k3s's Traefik chart).
+# helm upgrade --install ngf oci://ghcr.io/nginx/charts/nginx-gateway-fabric --version 2.6.5 \
+#   -n nginx-gateway --create-namespace -f helm/nginx-gateway-fabric-values.yaml
+nginx:
+  service:
+    # Each Gateway gets its own NGINX Deployment + Service. Ports 80/443
+    # are Traefik's, so publish the Gateway's port-80 listener on a NodePort.
+    type: NodePort
+    nodePorts:
+      - port: 30081
+        listenerPort: 80

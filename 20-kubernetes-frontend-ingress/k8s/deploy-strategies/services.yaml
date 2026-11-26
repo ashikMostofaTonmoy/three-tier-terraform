@@ -1,0 +1,28 @@
+# Three Services over the two fleets:
+#   backend-live  -> whichever color is live. Blue/green = change ONE
+#                    selector value (README §18.2).
+#   backend-blue / backend-green -> one fleet each: test the idle color
+#                    directly, and the canary's weighted split (§18.3).
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-live
+spec:
+  selector: { app: backend-bg, color: blue }
+  ports: [{ name: http, port: 3000, targetPort: http }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-blue
+spec:
+  selector: { app: backend-bg, color: blue }
+  ports: [{ name: http, port: 3000, targetPort: http }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-green
+spec:
+  selector: { app: backend-bg, color: green }
+  ports: [{ name: http, port: 3000, targetPort: http }]

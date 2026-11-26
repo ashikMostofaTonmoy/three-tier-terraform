@@ -1,0 +1,25 @@
+# One host, two backends, routed by path: the same job the ALB path rule did
+# in lessons 13-16. Served by ingress-nginx (ingressClassName: nginx).
+# Change the host to yours: <anything>.<node-ip>.nip.io resolves to <node-ip>.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: weather-nginx
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: weather.143.14.22.130.nip.io
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service: { name: backend, port: { number: 3000 } }
+          - path: /health
+            pathType: Exact
+            backend:
+              service: { name: backend, port: { number: 3000 } }
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: frontend, port: { number: 80 } }

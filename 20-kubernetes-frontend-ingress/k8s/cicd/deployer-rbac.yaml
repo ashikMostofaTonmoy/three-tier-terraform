@@ -1,0 +1,52 @@
+# The identity GitHub Actions uses to deploy (README §17). It can update
+# Deployments and switch Services/HTTPRoutes in THIS namespace, read pods
+# to follow a rollout, and nothing else: no Secrets, no other namespace,
+# nothing cluster-wide.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: github-deployer
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deployer
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "patch"] # blue/green: switch backend-live's selector
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["httproutes"]
+    verbs: ["get", "patch"] # canary: change the weights
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: github-deployer
+subjects:
+  - kind: ServiceAccount
+    name: github-deployer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: deployer
+---
+# A long-lived token for the ServiceAccount. Kubernetes fills in .data.token.
+# Anyone holding it can do what the Role allows: rotate it by deleting and
+# re-creating this Secret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: github-deployer-token
+  annotations:
+    kubernetes.io/service-account.name: github-deployer
+type: kubernetes.io/service-account-token

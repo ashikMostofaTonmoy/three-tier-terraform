@@ -1,0 +1,21 @@
+# The same canary with ingress-nginx annotations: a SECOND Ingress for the
+# same host, marked canary. 10 % of requests, plus every request carrying
+# the header "X-Canary: always", go to green.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: weather-canary-nginx
+  annotations:
+    nginx.ingress.kubernetes.io/canary: "true"
+    nginx.ingress.kubernetes.io/canary-weight: "10"
+    nginx.ingress.kubernetes.io/canary-by-header: X-Canary
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: bg.143.14.22.130.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: backend-green, port: { number: 3000 } }

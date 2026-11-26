@@ -1,6 +1,6 @@
 # three-tier-terraform
 
-Infrastructure as Code for the "Master in DevOps" course: Terraform fundamentals, the production 3-tier VPC as code, Auto Scaling, CI/CD to Auto Scaling Groups, and containerizing the app with Docker and Docker Compose.
+Infrastructure as Code for the "Master in DevOps" course: Terraform fundamentals, the production 3-tier VPC as code, Auto Scaling, CI/CD to Auto Scaling Groups, containerizing the app with Docker and Docker Compose, and migrating it to Kubernetes.
 This repo recreates the exact architecture built by hand with AWS CLI
 shell scripts in [`three-tier-deployment`](https://github.com/ashikMostofaTonmoy/three-tier-deployment),
 this time as Terraform: the same Weather Board three-tier app, the same
@@ -27,7 +27,8 @@ than one giant document — Terraform earns the extra structure.
 4. **Some lessons depend on an earlier one still being applied** — the
    README says so at the top of its "Run it" section. The only ones:
    `13`-`16` need lesson `12`'s AMI. The Docker lessons `17`-`18` need
-   only the state bucket from `04`.
+   only the state bucket from `04`. Lesson `19` (Kubernetes) uses no AWS
+   or Terraform at all, just a cluster you can reach with `kubectl`.
 5. **Clean up at the end of every session** — see
    [Cleaning up after every class](#cleaning-up-after-every-class). One
    command does it: `bash scripts/cleanup-everything.sh --yes`.
@@ -50,6 +51,8 @@ something could *not* be verified, the README says so in a
   (Windows/macOS) or Docker Engine (Linux), and the
   [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
   for the AWS CLI (lesson 18's Grafana tunnel)
+- For the Kubernetes lesson (`19`): [kubectl](https://kubernetes.io/docs/tasks/tools/),
+  access to a cluster (the lesson uses the context `k3s-dev`), and Docker
 
 ## Cost and cleanup — read this first
 
@@ -121,6 +124,9 @@ bash scripts/cleanup-everything.sh --yes      # delete it all
 bash scripts/cleanup-everything.sh --yes --github-repo your-user/three-tier-terraform --include-github-oidc
 bash scripts/cleanup-everything.sh            # run the dry run again: it should list nothing
 ```
+
+Kubernetes resources are not AWS resources, so the script doesn't touch them.
+For lesson 19: `kubectl --context k3s-dev delete namespace weather`.
 
 Use it when:
 
@@ -294,6 +300,59 @@ All `0` (assuming nothing else lives in the account) means nothing is billing.
 | Logging with Loki | [18](18-docker-compose/) §9.3 |
 | Monitoring the Dockerized Application with Prometheus & Grafana | [18](18-docker-compose/) §10 |
 
+### Database & Backend Migration to Kubernetes
+
+| # | Lesson | What it covers |
+|---|---|---|
+| [19](19-kubernetes-database-backend/) | Database & Backend on Kubernetes | Compose → Kubernetes strategy and object mapping; PostgreSQL as a StatefulSet with a PVC; ConfigMaps and Secrets; a migration Job; the backend as a Deployment behind a ClusterIP Service; service discovery; tested: data survives pod and StatefulSet deletion, database restart (~10 s of errors, recovers alone), backend pod killed (120/120 requests OK) |
+
+**Syllabus map — Database & Backend Migration to Kubernetes**
+
+| Topic | Where it's taught |
+|---|---|
+| Migration Strategy: From Docker Compose to Kubernetes | [19](19-kubernetes-database-backend/) §1 |
+| Architecture Planning for the Three-Tier App on Kubernetes | [19](19-kubernetes-database-backend/) §2 |
+| Using Your Docker Images in Kubernetes | [19](19-kubernetes-database-backend/) §4 (images built in [17](17-docker-fundamentals/) §11) |
+| Deploying PostgreSQL Database on Kubernetes | [19](19-kubernetes-database-backend/) §8 |
+| Persistent Volumes (PV) and Persistent Volume Claims (PVC) | [19](19-kubernetes-database-backend/) §5 |
+| StatefulSets for Stateful Applications | [19](19-kubernetes-database-backend/) §6 |
+| Database Configuration with ConfigMaps and Secrets | [19](19-kubernetes-database-backend/) §7 |
+| Migrating the Backend from Docker to Kubernetes | [19](19-kubernetes-database-backend/) §10.1 |
+| Creating Backend Deployment YAML | [19](19-kubernetes-database-backend/) §10.2-10.3 |
+| Backend Service Configuration (ClusterIP) | [19](19-kubernetes-database-backend/) §11 |
+| Connecting Backend to Database using Service Discovery | [19](19-kubernetes-database-backend/) §12 |
+| Environment Variable Management for the Backend | [19](19-kubernetes-database-backend/) §13 |
+| Database Migration and Initialization Strategies | [19](19-kubernetes-database-backend/) §9 |
+| Testing Backend Connectivity and Database Operations | [19](19-kubernetes-database-backend/) §14 |
+
+### Frontend Migration, Ingress, Gateway API & Production-Ready Kubernetes
+
+| # | Lesson | What it covers |
+|---|---|---|
+| [20](20-kubernetes-frontend-ingress/) | Frontend, Ingress, Gateway API & production-ready Kubernetes | The frontend as a Deployment + Service; Ingress theory; ingress-nginx (retired project, last release) and k3s's Traefik serving the same Ingress; LoadBalancer Services and k3s servicelb; Gateway API with NGINX Gateway Fabric (matching the cluster's CRD version); probes, requests/limits, QoS; Loki + Alloy logs; kube-prometheus-stack, ServiceMonitors, a dashboard as a ConfigMap; HPA; CI/CD and blue/green + canary on Kubernetes |
+
+**Syllabus map — Frontend Migration, Ingress, Gateway API & Production-Ready Kubernetes**
+
+| Topic | Where it's taught |
+|---|---|
+| Migrating the App's Frontend from Docker to Kubernetes | [20](20-kubernetes-frontend-ingress/) §3.1-3.2 |
+| Creating Frontend Deployment YAML for the App | [20](20-kubernetes-frontend-ingress/) §3.3 |
+| Frontend Service Configuration | [20](20-kubernetes-frontend-ingress/) §4 |
+| Introduction to Kubernetes Ingress | [20](20-kubernetes-frontend-ingress/) §5 |
+| Installing and Configuring Ingress Controller (Nginx Ingress) | [20](20-kubernetes-frontend-ingress/) §6 |
+| Setting Up Ingress Rules for the Application Routing | [20](20-kubernetes-frontend-ingress/) §7 |
+| *Extra:* Gateway API | [20](20-kubernetes-frontend-ingress/) §9 |
+| Exposing the Three-Tier Application through LoadBalancer | [20](20-kubernetes-frontend-ingress/) §8 |
+| End-to-End Testing of the Complete Application on Kubernetes | [20](20-kubernetes-frontend-ingress/) §15 |
+| Comparing: Docker Compose Deployment vs Kubernetes Deployment | [20](20-kubernetes-frontend-ingress/) §16 |
+| Implementing Horizontal Pod Autoscaler (HPA) for the App | [20](20-kubernetes-frontend-ingress/) §14 |
+| Resource Requests and Limits Best Practices | [20](20-kubernetes-frontend-ingress/) §11 |
+| Liveness and Readiness Probes Configuration for the App's Components | [20](20-kubernetes-frontend-ingress/) §10 |
+| Integrating Kubernetes Logs with Loki and Grafana | [20](20-kubernetes-frontend-ingress/) §12 |
+| Monitoring the Kubernetes Deployment with Prometheus and Grafana | [20](20-kubernetes-frontend-ingress/) §13 |
+| Migrating CI/CD Pipeline from Docker to Kubernetes Deployments | [20](20-kubernetes-frontend-ingress/) §17 |
+| Blue/Green and Canary Deployment Strategies in Kubernetes | [20](20-kubernetes-frontend-ingress/) §18 |
+
 ## Repo layout
 
 ```sh
@@ -307,7 +366,7 @@ three-tier-terraform/
 ├── scripts/cpu-load.sh               # CPU load on an Auto Scaling group via SSM (lesson 13)
 ├── .github/workflows/                # lesson 15 (asg-deploy.yml), 16 (blue-green-deploy.yml),
 │                                      18 (docker-deploy.yml) — manual trigger
-├── 01-terraform-fundamentals/ .. 18-docker-compose/
+├── 01-terraform-fundamentals/ .. 20-kubernetes-frontend-ingress/   (19-20: Kubernetes manifests + Helm values, no Terraform)
 │   └── modules/                      each lesson's own COPY of whichever modules it needs —
 │                                      cd in, terraform init, and it works with nothing
 │                                      outside that folder

@@ -1,0 +1,50 @@
+# The frontend: Nginx serving the built React app (lesson 17 §13). Stateless,
+# so a Deployment like the backend. Its Nginx still forwards /api and
+# /health to http://backend:3000, but with an Ingress in front, those paths
+# go straight to the backend Service and never reach this pod (README §3.1).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: frontend
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+        - name: frontend
+          image: tonmoyext/three-tier-frontend:2ae130e
+          ports:
+            - name: http
+              containerPort: 80
+          env:
+            - name: BACKEND_URL # the backend Service, by name (lesson 19 §12)
+              value: http://backend:3000
+          # "/" is served by this Nginx itself. Not /health: that is
+          # proxied to the backend, and a backend problem must not make
+          # Kubernetes restart healthy frontend pods.
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          # Keep serving 5 s after being removed from the Service, so the
+          # Ingress controller stops sending traffic first (README §17.4).
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
+          resources:
+            requests: { cpu: 20m, memory: 16Mi }
+            limits: { memory: 64Mi }

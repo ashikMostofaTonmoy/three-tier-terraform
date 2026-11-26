@@ -1,0 +1,15 @@
+# "Prometheus, scrape the 'metrics' port of every pod behind the backend
+# Service, every 15 s." The Prometheus Operator turns this into scrape
+# config. Every replica is a separate target, so new HPA pods are picked
+# up automatically (README §13).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: backend
+spec:
+  selector:
+    matchLabels:
+      app: backend # matches the backend Service's label (added in lesson 20)
+  endpoints:
+    - port: metrics
+      interval: 15s

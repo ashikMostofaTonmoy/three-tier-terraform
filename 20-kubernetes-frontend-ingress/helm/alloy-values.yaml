@@ -1,0 +1,63 @@
+# Grafana Alloy: every pod's logs -> Loki, read through the Kubernetes API
+# (same idea as lesson 18's Docker-socket version). README §12.
+# helm upgrade --install alloy grafana/alloy --version 1.16.0 -n monitoring -f helm/alloy-values.yaml
+controller:
+  type: deployment # loki.source.kubernetes uses the API, so one pod is enough
+  replicas: 1
+alloy:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 256Mi }
+  configMap:
+    content: |
+      // 1. every pod in the cluster
+      discovery.kubernetes "pods" {
+        role = "pod"
+      }
+
+      // 2. labels to filter on in Grafana: namespace, pod, container, app
+      discovery.relabel "pods" {
+        targets = discovery.kubernetes.pods.targets
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app"]
+          target_label  = "app"
+        }
+      }
+
+      // 3. read their logs through the API server
+      loki.source.kubernetes "pods" {
+        targets    = discovery.relabel.pods.output
+        forward_to = [loki.process.backend_json.receiver]
+      }
+
+      // 4. backend lines are JSON (pino): "level" becomes a label (50 = error)
+      loki.process "backend_json" {
+        stage.match {
+          selector = "{app=\"backend\"}"
+          stage.json {
+            expressions = { level = "level" }
+          }
+          stage.labels {
+            values = { level = "" }
+          }
+        }
+        forward_to = [loki.write.default.receiver]
+      }
+
+      loki.write "default" {
+        endpoint {
+          url = "http://loki-gateway.monitoring.svc.cluster.local/loki/api/v1/push"
+        }
+      }

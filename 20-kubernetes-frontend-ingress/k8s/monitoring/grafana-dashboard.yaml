@@ -1,0 +1,368 @@
+# Grafana's sidecar loads every ConfigMap labelled grafana_dashboard=1,
+# in any namespace, as a dashboard (README §13). Generated JSON: edit in
+# Grafana, export, and paste it back here.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-weather
+  labels:
+    grafana_dashboard: "1"
+data:
+  weather-k8s.json: |
+    {
+     "uid": "weather-k8s",
+     "title": "Weather Board - Kubernetes",
+     "schemaVersion": 39,
+     "version": 1,
+     "refresh": "10s",
+     "time": {
+      "from": "now-30m",
+      "to": "now"
+     },
+     "timezone": "utc",
+     "tags": [
+      "weather",
+      "kubernetes"
+     ],
+     "templating": {
+      "list": [
+       {
+        "name": "app",
+        "type": "custom",
+        "query": "backend,frontend,postgres",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".+",
+        "current": {
+         "text": "All",
+         "value": "$__all"
+        }
+       }
+      ]
+     },
+     "panels": [
+      {
+       "id": 1,
+       "type": "stat",
+       "title": "Backend pods (HPA current)",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "max(kube_horizontalpodautoscaler_status_current_replicas{namespace=\"weather\",horizontalpodautoscaler=\"backend\"}) or count(kube_pod_status_ready{namespace=\"weather\",condition=\"true\",pod=~\"backend-.*\"})"
+        }
+       ]
+      },
+      {
+       "id": 2,
+       "type": "stat",
+       "title": "Requests/s through ingress-nginx",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "reqps"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(rate(nginx_ingress_controller_requests{exported_namespace=\"weather\"}[1m]))"
+        }
+       ]
+      },
+      {
+       "id": 3,
+       "type": "stat",
+       "title": "5xx at the ingress (5 min)",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(increase(nginx_ingress_controller_requests{exported_namespace=\"weather\",status=~\"5..\"}[5m])) or vector(0)"
+        }
+       ]
+      },
+      {
+       "id": 4,
+       "type": "stat",
+       "title": "Pod restarts (1 h)",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(increase(kube_pod_container_status_restarts_total{namespace=\"weather\"}[1h])) or vector(0)"
+        }
+       ]
+      },
+      {
+       "id": 5,
+       "type": "timeseries",
+       "title": "Backend requests/s by pod",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "reqps"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (pod) (rate(http_requests_total{namespace=\"weather\"}[1m]))",
+         "legendFormat": "{{pod}}"
+        }
+       ]
+      },
+      {
+       "id": 6,
+       "type": "timeseries",
+       "title": "Backend p95 latency by route",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "s"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket{namespace=\"weather\"}[5m])))",
+         "legendFormat": "{{route}}"
+        }
+       ]
+      },
+      {
+       "id": 7,
+       "type": "timeseries",
+       "title": "CPU by pod (cores)",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"weather\",container!=\"\"}[1m]))",
+         "legendFormat": "{{pod}}"
+        }
+       ]
+      },
+      {
+       "id": 8,
+       "type": "timeseries",
+       "title": "Memory by pod (working set)",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "bytes"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"weather\",container!=\"\"})",
+         "legendFormat": "{{pod}}"
+        }
+       ]
+      },
+      {
+       "id": 9,
+       "type": "timeseries",
+       "title": "HPA: current vs desired replicas",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 8
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "kube_horizontalpodautoscaler_status_current_replicas{namespace=\"weather\"}",
+         "legendFormat": "{{horizontalpodautoscaler}} current"
+        },
+        {
+         "refId": "B",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"weather\"}",
+         "legendFormat": "{{horizontalpodautoscaler}} desired"
+        }
+       ]
+      },
+      {
+       "id": 10,
+       "type": "logs",
+       "title": "Logs: namespace weather",
+       "datasource": {
+        "type": "loki",
+        "uid": "loki"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 8
+       },
+       "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "expr": "{namespace=\"weather\", app=~\"$app\"}"
+        }
+       ]
+      }
+     ]
+    }

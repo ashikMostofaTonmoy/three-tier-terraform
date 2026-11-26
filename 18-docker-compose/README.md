@@ -1189,3 +1189,8 @@ bash scripts/cleanup-everything.sh --yes --github-repo YOUR_USER/three-tier-terr
 | workflow: `Not authorized to perform sts:AssumeRoleWithWebIdentity` | repo/branch/subject format not in the trust policy | `github_repo`, `github_branches`, `github_immutable_sub_prefix` (lesson 15 §3) |
 | `tag invalid: The image tag '…' already exists in the '…' repository and cannot be overwritten because the tag is immutable.` | re-pushing an immutable tag | the workflow skips existing tags; don't push the same SHA by hand |
 | `bind: address already in use` on 8088/3000 | another program owns the port | `HTTP_PORT=…` / `GRAFANA_PORT=…` in `.env` |
+
+## Next
+
+[19 — Database & Backend Migration to Kubernetes](../19-kubernetes-database-backend/):
+the database and backend from this Compose file, run by an orchestrator.

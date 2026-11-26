@@ -1,0 +1,24 @@
+# Load for the HPA demo: 20 parallel loops calling /api/v1/history (a
+# Postgres query per request) through the backend Service. Delete the pod
+# to stop. In-cluster, so it doesn't depend on your internet connection.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: load-generator
+  labels:
+    app: load-generator
+spec:
+  restartPolicy: Never
+  containers:
+    - name: load
+      image: alpine:3.22
+      command: ["sh", "-c"]
+      args:
+        - |
+          for i in $(seq 1 20); do
+            (while true; do wget -q -O /dev/null http://backend:3000/api/v1/history; done) &
+          done
+          wait
+      resources:
+        requests: { cpu: 100m, memory: 32Mi }
+        limits: { cpu: 500m, memory: 64Mi }

@@ -1,0 +1,26 @@
+# Horizontal Pod Autoscaler: keep the backend's average CPU near 70 % of
+# what each pod REQUESTS (50m = 0.05 core, lesson 19 deployment.yaml), with
+# 2 to 6 pods. metrics-server (built into k3s) supplies the CPU numbers.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: backend
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0   # add pods as soon as the load is there
+    scaleDown:
+      stabilizationWindowSeconds: 60  # default 300; shortened so the class sees it

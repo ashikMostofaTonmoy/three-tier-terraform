@@ -38,3 +38,6 @@ dist/
 
 # build-bundles.sh output
 bundle/
+
+# Kubernetes credentials (lesson 20 make-kubeconfig.sh) — never commit
+*.kubeconfig

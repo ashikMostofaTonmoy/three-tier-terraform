@@ -1,0 +1,39 @@
+# The blue fleet for the blue/green and canary demos (README §18). Same image
+# as the real backend; APP_VERSION=v1 and APP_COLOR=blue make /health show
+# which fleet answered. Label app: backend-bg (NOT app: backend), so the
+# real backend Service, HPA and ServiceMonitor ignore these pods.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-blue
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: backend-bg, color: blue }
+  template:
+    metadata:
+      labels: { app: backend-bg, color: blue }
+    spec:
+      containers:
+        - name: backend
+          image: tonmoyext/three-tier-backend:2ae130e
+          ports:
+            - { name: http, containerPort: 3000 }
+          envFrom:
+            - configMapRef: { name: backend-config }
+            - configMapRef: { name: postgres-config }
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: postgres-secret, key: POSTGRES_PASSWORD }
+            - { name: APP_VERSION, value: v1 }
+            - { name: APP_COLOR, value: blue }
+            - name: DATABASE_URL
+              value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(POSTGRES_DB)
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext: { runAsNonRoot: true, runAsUser: 1000, allowPrivilegeEscalation: false }

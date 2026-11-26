@@ -1,0 +1,23 @@
+# kubectl apply -k 19-kubernetes-database-backend/k8s
+# Applies everything except the two objects created from the command line
+# (the Secret and the migrations ConfigMap: README §7.2, §9).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: weather
+resources:
+  - namespace.yaml
+  - postgres/configmap.yaml
+  - postgres/service.yaml
+  - postgres/statefulset.yaml
+  - backend/configmap.yaml
+  - backend/deployment.yaml
+  - backend/service.yaml
+# Point the Deployment at your image. Change newName/newTag, or run:
+#   cd 19-kubernetes-database-backend/k8s && kustomize edit set image three-tier-backend=<registry>/<repo>:<tag>
+images:
+  - name: three-tier-backend
+    newName: tonmoyext/three-tier-backend
+    newTag: "2ae130e"
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: weather-board

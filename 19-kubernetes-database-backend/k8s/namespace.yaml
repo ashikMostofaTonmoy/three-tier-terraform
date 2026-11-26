@@ -1,0 +1,6 @@
+# Everything in this lesson lives in one namespace: easy to see
+# (kubectl -n weather get all) and easy to delete (kubectl delete ns weather).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: weather
