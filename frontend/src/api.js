@@ -41,3 +41,4 @@ export async function getHistory() {
   }
   return res.json();
 }
+

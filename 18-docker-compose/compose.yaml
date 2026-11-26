@@ -6,6 +6,7 @@
 #
 # Every ${VAR} comes from the shell or from .env next to this file
 # (copy .env.example). ${VAR:-x} = default x; ${VAR:?msg} = required.
+# version: "3.9"
 name: weather
 
 services:
@@ -55,6 +56,8 @@ services:
   backend:
     image: ${IMAGE_PREFIX:-weather}/backend:${IMAGE_TAG:-dev}
     build: ../backend
+    # context: ../backend
+    # dockerfile: Dockerfile
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-weather}

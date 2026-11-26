@@ -3,8 +3,10 @@
 # ${BACKEND_URL} below becomes the real address (default set in the
 # Dockerfile: http://backend:3000 — "backend" is the backend container's
 # name on the shared Docker network, resolved by Docker's built-in DNS).
+
 server {
     listen 80;
+    # server weather.143.14.22.130.nip.io;
     root /usr/share/nginx/html;
     index index.html;
 
