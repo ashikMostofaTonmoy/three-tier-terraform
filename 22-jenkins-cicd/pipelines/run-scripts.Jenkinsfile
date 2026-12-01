@@ -29,7 +29,12 @@ pipeline {
                         // bat = cmd.exe, the classic Windows shell
                         bat 'ver && whoami'
                         // powershell = Windows PowerShell 5.1, built into Windows
-                        powershell '& .\\22-jenkins-cicd\\scripts\\system-report.ps1 -Threshold $env:THRESHOLD'
+                        // $env:THRESHOLD is empty on the job's first build
+                        // (parameters don't exist yet, README §6.3): fall back to 90.
+                        powershell '''
+                            $t = if ($env:THRESHOLD) { [int]$env:THRESHOLD } else { 90 }
+                            & .\\22-jenkins-cicd\\scripts\\system-report.ps1 -Threshold $t
+                        '''
                     }
                 }
             }

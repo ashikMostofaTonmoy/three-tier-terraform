@@ -47,6 +47,10 @@ pipeline {
                 // Turn the report into a pass/fail signal: fail the build if
                 // any server has a nearly full disk.
                 sh '''
+                    # No report = nothing was checked: that's a failure, not a pass.
+                    # (Happens on a job's very first build: Jenkins only learns
+                    # the parameters by running the Jenkinsfile once - README §6.3.)
+                    if [ ! -s report.txt ]; then echo "Empty report: no server was checked"; exit 1; fi
                     if grep -E "disk /   : (9[0-9]|100)% used" report.txt; then
                       echo "A disk is over 90 % full"; exit 1
                     fi
