@@ -17,15 +17,21 @@ spec:
         app: postgres
     spec:
       terminationGracePeriodSeconds: 30 # let Postgres shut down cleanly
-      # Start Postgres directly as the image's "postgres" user (UID 70 in
-      # the Alpine image) instead of as root. Safer, and it skips the
-      # entrypoint's root-to-postgres switch (`gosu`), which hung forever on
-      # our k3s node (README §7.5 pitfall).
       securityContext:
+        # Start Postgres directly as the image's "postgres" user (UID 70 in
+        # the Alpine image) instead of as root: safer, and the entrypoint
+        # skips its root-to-postgres switch (gosu).
         runAsNonRoot: true
         runAsUser: 70
         runAsGroup: 70
         fsGroup: 70
+        # Our node (Ubuntu 26.04, kernel 7.0.0-44) runs containers under a
+        # STACKED AppArmor profile that blocks signals between processes of
+        # the same container. Postgres wakes its helper processes with
+        # signals, so it hangs at start-up. Exempt only this pod from
+        # AppArmor (README §7.5 pitfall). Remove once the node is fixed.
+        appArmorProfile:
+          type: Unconfined
       containers:
         - name: postgres
           image: postgres:18-alpine
