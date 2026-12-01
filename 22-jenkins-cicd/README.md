@@ -18,7 +18,8 @@
 > the app and a re-deploy under traffic (43/43 requests OK). The
 > web-console steps (setup wizard, credentials, nodes, jobs) were done
 > with the Jenkins CLI and script console using the same values; menu
-> names are those of 2.580.3. Not run: the Windows **MSI** install (§4.3)
+> names are those of 2.580.3, and the **screenshots** were taken in Chrome
+> on those exact screens (wizard: the Docker install). Not run: the Windows **MSI** install (§4.3)
 > and the clean-up (§10) — everything was left running for class.
 
 **Contents**
@@ -33,6 +34,7 @@
 ```text
 22-jenkins-cicd/
 ├── README.md
+├── images/                          screenshots of every web-console step
 ├── pipelines/
 │   ├── server-info.Jenkinsfile      §6  SSH to servers, collect a report
 │   ├── deploy-weather.Jenkinsfile   §7  build images, deploy the app to k3s
@@ -233,7 +235,8 @@ and browse to `http://YOUR_VM_IP:8080`. (Your public IP: open
 
 Finish it **right away**: until you've created your admin user, the
 one-time unlock password is the only thing protecting a console anyone
-can reach.
+can reach. (The screenshots are from the Docker install of §4 — the
+wizard is the same everywhere.)
 
 1. **Unlock Jenkins:** paste the one-time password:
 
@@ -241,14 +244,37 @@ can reach.
    cat /var/lib/jenkins/secrets/initialAdminPassword
    ```
 
+   ![Unlock Jenkins: paste the initial admin password](images/01-unlock-jenkins.png)
+
 2. **Customize Jenkins → Install suggested plugins** (Git, Pipeline,
    Credentials, Timestamper, … — a few dozen with their dependencies).
+
+   ![Customize Jenkins: Install suggested plugins](images/02-customize-jenkins.png)
+
+   It downloads and installs them (a few minutes):
+
+   ![Getting Started: the suggested plugins installing](images/03-installing-plugins.png)
 3. **Create First Admin User:** user `admin` and a strong password. This
    replaces the one-time password.
+
+   ![Create First Admin User form](images/04-create-admin-user.png)
 4. **Instance Configuration → Jenkins URL:** the address you browse to
    (`https://jenkins.143.14.22.130.nip.io/` on the class VM). Jenkins puts
    it in links, and the CLI and agents check it (pitfall below).
-5. **Start using Jenkins.**
+
+   ![Instance Configuration: the Jenkins URL](images/05-instance-configuration.png)
+
+5. **Jenkins is ready! → Start using Jenkins.**
+
+   ![Jenkins is ready](images/06-jenkins-is-ready.png)
+
+   An empty dashboard — no jobs yet:
+
+   ![Welcome to Jenkins: the empty dashboard](images/07-dashboard-empty.png)
+
+From now on you sign in at `/login` with that user:
+
+![Sign in to Jenkins](images/08-login.png)
 
 Then one extra plugin for §6: **Manage Jenkins → Plugins → Available
 plugins**, search **SSH Agent**, tick it, **Install**.
@@ -259,6 +285,19 @@ After that, anonymous visitors get nothing — the API answers `403`:
 $ curl -s -o /dev/null -w "%{http_code}\n" https://jenkins.143.14.22.130.nip.io/api/json
 403
 ```
+
+**Put Jenkins on UTC.** Build logs and history show times in the
+**Jenkins server's** time zone. Make it UTC for Jenkins only (the
+machine's own clock setting stays as it is):
+
+```bash
+install -d /etc/systemd/system/jenkins.service.d
+printf '[Service]\nEnvironment="JAVA_OPTS=-Djava.awt.headless=true -Duser.timezone=UTC"\n' \
+  > /etc/systemd/system/jenkins.service.d/timezone.conf
+systemctl daemon-reload && systemctl restart jenkins
+```
+
+and, per user, **your name (top right) → Account → Time Zone: UTC**.
 
 > **Common pitfall: the CLI says "Jenkins URL is not configured" or
 > "Unexpected request origin".** The Jenkins CLI (`jenkins-cli.jar`) and
@@ -371,8 +410,11 @@ The Jenkinsfile lives in **Git**, next to the code it builds: changes to
 the pipeline are reviewed and versioned like any code. A job only points
 at it:
 
-**Dashboard → New Item** → name → **Pipeline** → **OK**, then under
-**Pipeline**:
+**Dashboard → New Item** → name → **Pipeline** → **OK**:
+
+![New Item: name and the Pipeline type](images/10-new-item-pipeline.png)
+
+then, in the job's configuration, under **Pipeline**:
 
 | Field | Value |
 |---|---|
@@ -380,11 +422,18 @@ at it:
 | SCM | **Git** |
 | Repository URL | `https://github.com/ashikMostofaTonmoy/three-tier-terraform.git` (your fork) |
 | Credentials | none — the repository is public |
-| Branch Specifier | `*/main` |
+| Branch Specifier | `*/main` (Jenkins may show it as `**/main` — same meaning) |
 | Script Path | e.g. `22-jenkins-cicd/pipelines/server-info.Jenkinsfile` |
+
+![Pipeline script from SCM: Git and the repository URL](images/11-job-pipeline-from-scm.png)
+
+![Branch Specifier and Script Path](images/11b-job-branch-script-path.png)
 
 **Save**, then **Build Now** (or **Build with Parameters**). The build's
 page shows the stages as a graph; **Console Output** has the full log.
+With the three jobs of this lesson, the dashboard looks like this:
+
+![Dashboard with the three pipeline jobs and both nodes](images/09-dashboard-jobs.png)
 
 ### 5.3 The built-in node
 
@@ -435,7 +484,11 @@ sudo -u jenkins bash -c 'install -d -m 700 ~/.ssh && ssh-keyscan -t ed25519 143.
 ### 6.2 The credential
 
 **Manage Jenkins → Credentials → System → Global credentials → Add
-Credentials**:
+Credentials**, pick the kind **SSH Username with private key** → **Next**:
+
+![Add Credentials: choose the kind](images/13-add-credential.png)
+
+![The SSH Username with private key form](images/13b-add-credential-ssh.png)
 
 | Field | Value |
 |---|---|
@@ -443,6 +496,11 @@ Credentials**:
 | ID | `prod-server-ssh` (the Jenkinsfile uses this name) |
 | Username | `monitor` |
 | Private Key | **Enter directly** → paste the private key |
+
+All three credentials of this lesson (§6 and §7.1), as Jenkins lists
+them — IDs and descriptions only, never the secrets:
+
+![The global credentials: kubeconfig, DB password, SSH key](images/12-credentials.png)
 
 ### 6.3 The job and a run
 
@@ -455,6 +513,10 @@ Create job **`server-info`** (§5.2, Script Path
 > passed, because nothing was checked. From build #2 on, **Build with
 > Parameters** appears and the default is used. That's why the pipeline's
 > Check stage now fails on an empty report.
+
+From build #2 on, **Build with Parameters** asks for the servers:
+
+![Build with Parameters: the SERVERS parameter](images/16-build-with-parameters.png)
 
 Build #2's console:
 
@@ -472,6 +534,10 @@ Build #2's console:
 [2026-12-01T12:28:07.180Z] All disks below 90 %
 Finished: SUCCESS
 ```
+
+The same in the web console (**Console Output**, timestamps on):
+
+![server-info console output with the report](images/17-server-info-console.png)
 
 `report.txt` is under the build's **Artifacts**. More servers: **Build
 with Parameters**, `SERVERS` = `10.0.0.5 10.0.0.6` (each needs the
@@ -668,6 +734,16 @@ A successful build (#4) — the interesting lines:
 Finished: SUCCESS
 ```
 
+The build's **Pipeline Overview** shows each stage and how long it took
+(build #6 here):
+
+![deploy-weather stages: Checkout, Build images, Import, Deploy, Wait, Smoke test](images/18-deploy-weather-stages.png)
+
+The job's history tells the story of this lesson — three failed builds
+(the pitfalls below), then green:
+
+![deploy-weather build history: #1-#3 failed, #4-#6 succeeded](images/20-deploy-weather-history.png)
+
 The smoke test checks what a user would: `/health` reports **this**
 build's tag (the new backend answers), the page loads, a forecast goes
 through the backend to Open-Meteo, and the search shows up in the
@@ -688,7 +764,10 @@ PASS  unknown path is the SPA, not an error
 requests answered `200` — the rolling update (`maxUnavailable: 0`,
 `preStop` sleep, lesson 20 §17.4) replaced every pod without a dropped
 request. The searches from builds #4 and #5 were both still in the
-history: the database survived the re-deploy.
+history: the database survived the re-deploy. The app itself, with the
+build tag at the bottom and the pipeline's test searches in the history:
+
+![The Weather Board app deployed by Jenkins](images/21-weather-app.png)
 
 > **Common pitfall: Postgres hangs at start-up, no errors, then gets
 > restarted forever.** Builds #2 and #3 timed out in "Wait for rollout".
@@ -765,8 +844,10 @@ pipeline {
 | Usage | **Only build jobs with label expressions matching this node** |
 | Launch method | **Launch agent by connecting it to the controller**, tick **Use WebSocket** |
 
+![The windows-laptop node: label windows, launch by connecting to the controller](images/15-windows-node-config.png)
+
 **Save**, open the node: Jenkins shows the command to start the agent,
-with a **secret** for this node.
+with a **secret** for this node (treat it like a password).
 
 **WebSocket** = the agent connects **out** to Jenkins over the normal
 HTTPS port. Nothing on the laptop accepts connections, so it works behind
@@ -804,7 +885,12 @@ INFO: WebSocket connection open
 INFO: Connected
 ```
 
-The node page now shows it **online**. (Windows' own Java 8 is too old:
+**Manage Jenkins → Nodes** now lists it next to the built-in node, with
+its OS, disk space and clock difference:
+
+![Nodes: Built-In Node (Linux) and windows-laptop (Windows 11)](images/14-nodes.png)
+
+The node is **online**. (Windows' own Java 8 is too old:
 `java -version` must say 17 or newer. The agent stops when you sign out;
 for a permanent agent, run it as a Windows service, for example with
 WinSW.)
@@ -831,6 +917,11 @@ Both machines report at the same time:
 [2026-12-01T12:30:14.420Z] OK
 Completed run-scripts #1 : SUCCESS
 ```
+
+The **Pipeline Overview** draws the two parallel branches; the Windows
+one shows the PowerShell output:
+
+![run-scripts: Linux and Windows stages in parallel](images/19-run-scripts-parallel.png)
 
 Each stage checked the repository out **on its own machine** (Linux:
 `/var/lib/jenkins/workspace/…`, Windows: `C:/…/workspace/…`) and ran the
@@ -960,6 +1051,7 @@ First look: the build's **Console Output**; the Jenkins log
 | Smoke test: version is the old tag | Ingress still sends to old pods, or rollout incomplete | the stage retries 60 s; check `kubectl -n weather get pods` |
 | Windows agent: `SEVERE … 403` / not connecting | wrong secret or node name | copy both from the node page again |
 | Windows stage waits forever | agent offline | start it (§8.2); node page shows the reason |
+| Agent shows offline after Jenkins restarted, though its process runs | the WebSocket (through Traefik) went half-open; the agent only notices at its next ping, minutes later | restart the agent (§8.2 command) |
 | `powershell` step: `… cannot be loaded because running scripts is disabled` | the Windows execution policy (ours was `RemoteSigned`, which allows files cloned with Git) | call the script as `powershell -ExecutionPolicy Bypass -File …` |
 
 ---
