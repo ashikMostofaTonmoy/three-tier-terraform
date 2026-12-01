@@ -1,0 +1,60 @@
+# ONLY for a VM that also runs k3s (our class VM, README §3.4). On a clean
+# VM, skip this file: Nginx serves the web console on port 80 directly.
+#
+# k3s's Traefik already owns port 80 on this VM, so Nginx serves Zabbix on
+# 8081 and Traefik forwards zabbix.<IP>.nip.io to it. A Service with no
+# selector + a hand-written EndpointSlice is how Kubernetes points at
+# something OUTSIDE the cluster (here: the host itself).
+#   kubectl --context k3s-dev apply -f zabbix-web-ingress.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: zabbix
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zabbix-web
+  namespace: zabbix
+spec:            # no selector: Kubernetes won't look for pods
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8081
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: zabbix-web-host
+  namespace: zabbix
+  labels:
+    kubernetes.io/service-name: zabbix-web   # ties this slice to the Service
+addressType: IPv4
+ports:
+  - name: http
+    port: 8081
+endpoints:
+  # The VM's own IP: change to yours. Must be an IP on the VM's network
+  # card (`ip -4 addr`) - on clouds that NAT the public IP (e.g. AWS),
+  # use the private IP, or pod traffic leaves and re-enters the VM and
+  # no longer matches the UFW rule for 10.42.0.0/16.
+  - addresses: ["143.14.22.130"]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: zabbix-web
+  namespace: zabbix
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: zabbix.143.14.22.130.nip.io   # change the IP to yours
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: zabbix-web
+                port:
+                  number: 80

@@ -353,6 +353,22 @@ All `0` (assuming nothing else lives in the account) means nothing is billing.
 | Migrating CI/CD Pipeline from Docker to Kubernetes Deployments | [20](20-kubernetes-frontend-ingress/) §17 |
 | Blue/Green and Canary Deployment Strategies in Kubernetes | [20](20-kubernetes-frontend-ingress/) §18 |
 
+### Zabbix Monitoring System
+
+| # | Lesson | What it covers |
+|---|---|---|
+| [21](21-zabbix-monitoring/) | Zabbix server, proxy, agents & zabbix_sender | Zabbix architecture (server, database, frontend, proxy, agent) and active vs passive checks; Zabbix 8.0 LTS server with PostgreSQL and Nginx from packages; two active proxies as two sites (SQLite on the VM; Docker Desktop on a Windows laptop behind NAT, PSK-encrypted); agent 2 on Linux and Windows, each through its site's proxy; trapper items, Zabbix 8's `{$TRAPPER.ALLOWED_HOSTS}`, and `zabbix_sender` from both, by hand, from an input list (`-i`), and on a schedule; a dashboard; clean-up steps |
+
+**Syllabus map — Zabbix Monitoring System**
+
+| Topic | Where it's taught |
+|---|---|
+| Installing Zabbix Server, browse with web console | [21](21-zabbix-monitoring/) §3-4 |
+| Installing Zabbix proxy and connect to Zabbix server | [21](21-zabbix-monitoring/) §5 |
+| Installing & configuring Zabbix agent in Linux & Windows, get the data in dashboard with proxy | [21](21-zabbix-monitoring/) §6, §7, §9 |
+| Configure and get / receive data from Windows & Linux with Zabbix sender with custom metrics | [21](21-zabbix-monitoring/) §8 |
+| *Extra:* cleaning up a Zabbix install | [21](21-zabbix-monitoring/) §10 |
+
 ## Repo layout
 
 ```sh
@@ -366,7 +382,7 @@ three-tier-terraform/
 ├── scripts/cpu-load.sh               # CPU load on an Auto Scaling group via SSM (lesson 13)
 ├── .github/workflows/                # lesson 15 (asg-deploy.yml), 16 (blue-green-deploy.yml),
 │                                      18 (docker-deploy.yml) — manual trigger
-├── 01-terraform-fundamentals/ .. 20-kubernetes-frontend-ingress/   (19-20: Kubernetes manifests + Helm values, no Terraform)
+├── 01-terraform-fundamentals/ .. 21-zabbix-monitoring/   (19-20: Kubernetes manifests + Helm values; 21: Zabbix on a VM; no Terraform)
 │   └── modules/                      each lesson's own COPY of whichever modules it needs —
 │                                      cd in, terraform init, and it works with nothing
 │                                      outside that folder

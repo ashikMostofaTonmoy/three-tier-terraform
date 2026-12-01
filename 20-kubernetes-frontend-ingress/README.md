@@ -165,7 +165,7 @@ IP in every hostname (`$KC get nodes -o wide`, column `EXTERNAL-IP`).
 | Question | Answer | Kubernetes consequence |
 |---|---|---|
 | What runs? | Nginx serving static files (the `vite build` output), image from [lesson 17 §13](../17-docker-fundamentals/) | stateless: a **Deployment** |
-| Port? | 80 | `containerPort: 80`, Service port 80 |
+| Port? | 80 in image `2ae130e`, used here (images built after it run non-root Nginx on **8080**, lesson 17 §13 — then use `containerPort: 8080`) | `containerPort: 80`, Service port 80 |
 | State? | none | any pod can answer any request; scale freely |
 | How does the browser reach the API? | **relative** URLs: `/api/v1/…`, `/health` | something in front must route those paths to the backend |
 | Config? | `BACKEND_URL` (default `http://backend:3000`) for its own Nginx proxy | set it as an env var; `backend` is the Service name from lesson 19 |
@@ -1938,6 +1938,10 @@ helm uninstall ngf            --kube-context k3s-dev -n nginx-gateway
 helm uninstall ingress-nginx  --kube-context k3s-dev -n ingress-nginx
 $KC delete namespace monitoring nginx-gateway ingress-nginx   # also deletes Loki's 2 Gi volume
 
+# The Prometheus operator created this Service in kube-system itself, so
+# Helm doesn't know about it and leaves it behind:
+$KC -n kube-system delete svc kps-kube-prometheus-stack-kubelet
+
 # Helm never deletes the CRDs a chart installed. Remove them by group:
 $KC get crd -o name | grep -E 'monitoring\.coreos\.com|gateway\.nginx\.org' | xargs $KC delete
 ```
@@ -2001,3 +2005,7 @@ the bottom), `$K logs NAME`. For routing: `$K describe ingress NAME`,
 | blue/green switch has no effect | `backend-live`'s selector doesn't match the pod labels | `$K get endpointslices -l kubernetes.io/service-name=backend-live` |
 | canary gets ~0 % or ~100 % | weights reversed, or the HTTPRoute isn't attached | `$K describe httproute weather-canary`; `Accepted=True` |
 | `helm uninstall` done, but `kubectl get crd` still lists them | Helm never deletes CRDs | delete by group (§19) |
+
+## Next
+
+[Lesson 21 — Zabbix Monitoring System](../21-zabbix-monitoring/): server, proxy, Linux and Windows agents, and custom metrics with `zabbix_sender`, on a plain VM.
