@@ -13,6 +13,10 @@ pipeline {
         // <build number>-<first 7 chars of the commit>, e.g. 12-ab12cd3:
         // every build gets a new, traceable image tag.
         TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT.take(7)}"
+        // On a k3s node, `kubectl` is the k3s binary itself, and it tries to
+        // read k3s's root-only /etc/rancher/k3s/config.yaml ("permission
+        // denied" warnings). Point it at a file that doesn't exist.
+        K3S_CONFIG_FILE = '/nonexistent'
     }
 
     options {

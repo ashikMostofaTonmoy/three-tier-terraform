@@ -4,7 +4,9 @@
 #            the source never reach the final image.
 # Build:  docker build -t three-tier-frontend --build-arg BUILD_ID=$(git rev-parse --short HEAD) frontend/
 
-FROM node:24-alpine AS build
+# Full image names (docker.io/...): Docker guesses the registry for short
+# names, Podman refuses to (lesson 22 §7.4). Full names work in both.
+FROM docker.io/library/node:24-alpine AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -18,7 +20,7 @@ RUN npm run build
 # The UNPRIVILEGED variant of the official Nginx image: Nginx runs as user
 # "nginx" (UID 101), not root. A non-root process can't open ports below
 # 1024, so it listens on 8080 (nginx.conf.template).
-FROM nginx/nginx-unprivileged:1.30-alpine
+FROM docker.io/nginx/nginx-unprivileged:1.30-alpine
 # Pull in security fixes published since the base image was built — ECR's
 # scan found one CRITICAL CVE without this, zero with it (lesson 17 §11).
 # Installing packages needs root, so switch to root for this one step only.

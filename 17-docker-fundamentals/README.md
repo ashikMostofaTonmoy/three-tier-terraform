@@ -635,7 +635,7 @@ Two small code changes came out of this analysis:
 [`backend/Dockerfile`](../backend/Dockerfile):
 
 ```dockerfile
-FROM node:24-alpine
+FROM docker.io/library/node:24-alpine
 
 WORKDIR /app
 ENV NODE_ENV=production
@@ -660,7 +660,7 @@ Line by line:
 
 | Line | Meaning |
 |---|---|
-| `FROM node:24-alpine` | start from the official Node 24 (LTS) image on Alpine Linux (~5 MB base OS) |
+| `FROM docker.io/library/node:24-alpine` | start from the official Node 24 (LTS) image on Alpine Linux (~5 MB base OS). `docker.io/library/` is the full name of Docker Hub's official images; Docker adds it to a short name like `node:24-alpine` by itself, but other tools such as Podman (lesson 22) insist on the full name |
 | `WORKDIR /app` | `cd /app` for every later instruction (created if missing) |
 | `ENV NODE_ENV=production` | set for the build *and* at runtime |
 | `COPY package*.json` → `RUN npm ci` | install deps in their own layer: cached until the lockfile changes |
@@ -776,7 +776,7 @@ in the environment.
 [`frontend/Dockerfile`](../frontend/Dockerfile):
 
 ```dockerfile
-FROM node:24-alpine AS build
+FROM docker.io/library/node:24-alpine AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -785,7 +785,7 @@ ARG BUILD_ID
 ENV BUILD_ID=${BUILD_ID}
 RUN npm run build
 
-FROM nginx/nginx-unprivileged:1.30-alpine
+FROM docker.io/nginx/nginx-unprivileged:1.30-alpine
 USER root
 RUN apk upgrade --no-cache
 USER 101

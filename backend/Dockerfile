@@ -1,6 +1,8 @@
 # Backend image: Node.js + only the production dependencies + our source.
 # Build from the repo root:  docker build -t three-tier-backend backend/
-FROM node:24-alpine
+# Full name (docker.io/library/...): Docker guesses the registry for short
+# names, Podman refuses to (lesson 22 §7.4). The full name works in both.
+FROM docker.io/library/node:24-alpine
 
 WORKDIR /app
 ENV NODE_ENV=production
