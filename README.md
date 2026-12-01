@@ -369,6 +369,22 @@ All `0` (assuming nothing else lives in the account) means nothing is billing.
 | Configure and get / receive data from Windows & Linux with Zabbix sender with custom metrics | [21](21-zabbix-monitoring/) §8 |
 | *Extra:* cleaning up a Zabbix install | [21](21-zabbix-monitoring/) §10 |
 
+### Jenkins CI/CD
+
+| # | Lesson | What it covers |
+|---|---|---|
+| [22](22-jenkins-cicd/) | Jenkins on Linux and Windows, three pipelines | Jenkins LTS from packages (Java 21) behind Traefik with Let's Encrypt, and in Docker Desktop on Windows; declarative Jenkinsfiles from Git; credentials; a pipeline that collects server info over SSH; a pipeline that builds the three-tier app with rootless Podman, imports the images into k3s and deploys everything with a namespace-only account (zero-downtime re-deploy measured); a Windows agent over WebSocket and a pipeline running Bash and PowerShell in parallel; full clean-up steps |
+
+**Syllabus map — Jenkins CI/CD**
+
+| Topic | Where it's taught |
+|---|---|
+| Installing Jenkins server in Linux & Windows, browse with web console | [22](22-jenkins-cicd/) §3, §4 |
+| Create basic pipeline to get information from production servers | [22](22-jenkins-cicd/) §5, §6 |
+| Create pipeline from Git and deploy 3-tier application in a production server | [22](22-jenkins-cicd/) §7 |
+| Create pipeline to execute scripts in Windows / Linux | [22](22-jenkins-cicd/) §8 |
+| Create pipeline to deploy AWS resources with Terraform | replaced, as decided for this batch: §7 builds and deploys to Kubernetes instead (Terraform itself is lessons 01-16) |
+
 ## Repo layout
 
 ```sh
@@ -382,7 +398,7 @@ three-tier-terraform/
 ├── scripts/cpu-load.sh               # CPU load on an Auto Scaling group via SSM (lesson 13)
 ├── .github/workflows/                # lesson 15 (asg-deploy.yml), 16 (blue-green-deploy.yml),
 │                                      18 (docker-deploy.yml) — manual trigger
-├── 01-terraform-fundamentals/ .. 21-zabbix-monitoring/   (19-20: Kubernetes manifests + Helm values; 21: Zabbix on a VM; no Terraform)
+├── 01-terraform-fundamentals/ .. 22-jenkins-cicd/   (19-20: Kubernetes manifests + Helm values; 21: Zabbix on a VM; 22: Jenkinsfiles; no Terraform)
 │   └── modules/                      each lesson's own COPY of whichever modules it needs —
 │                                      cd in, terraform init, and it works with nothing
 │                                      outside that folder

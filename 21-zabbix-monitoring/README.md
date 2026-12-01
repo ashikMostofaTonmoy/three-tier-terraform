@@ -1175,4 +1175,4 @@ agent: next to its config). Then **Monitoring → Latest data** for the host.
 
 ---
 
-**Next:** this is the last lesson so far. Back to the [course overview](../README.md).
+**Next:** [Lesson 22 — Jenkins CI/CD](../22-jenkins-cicd/): Jenkins on Linux and Windows, and pipelines that query servers, build and deploy the app to Kubernetes, and run scripts on both systems.
