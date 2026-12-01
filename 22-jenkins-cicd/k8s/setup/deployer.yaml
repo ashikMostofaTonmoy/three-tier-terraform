@@ -1,0 +1,66 @@
+# One-time setup by a CLUSTER ADMIN (README §7.1). Creates the
+# "production" namespace and an account Jenkins deploys with, allowed to
+# manage the app's objects in namespace weather - and nothing else: no
+# other namespaces, no cluster-wide objects, no nodes.
+#   kubectl --context k3s-dev apply -f 22-jenkins-cicd/k8s/setup/deployer.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: weather
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jenkins-deployer
+  namespace: weather
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jenkins-deployer
+  namespace: weather
+rules:
+  # What `kubectl apply` of k8s/app/ creates and updates
+  - apiGroups: [""]
+    resources: [configmaps, secrets, services]
+    verbs: [get, list, watch, create, update, patch]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets]
+    verbs: [get, list, watch, create, update, patch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch, create, update, patch, delete] # the migration Job is re-created on every deploy
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses]
+    verbs: [get, list, watch, create, update, patch]
+  # Read-only, for `rollout status`, `wait` and logs when something fails
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods, pods/log, events, persistentvolumeclaims]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jenkins-deployer
+  namespace: weather
+subjects:
+  - kind: ServiceAccount
+    name: jenkins-deployer
+    namespace: weather
+roleRef:
+  kind: Role
+  name: jenkins-deployer
+  apiGroup: rbac.authorization.k8s.io
+---
+# A long-lived token for the account (Kubernetes fills in .data.token).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jenkins-deployer-token
+  namespace: weather
+  annotations:
+    kubernetes.io/service-account.name: jenkins-deployer
+type: kubernetes.io/service-account-token

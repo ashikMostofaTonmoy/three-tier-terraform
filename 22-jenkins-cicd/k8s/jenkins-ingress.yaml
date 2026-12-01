@@ -1,0 +1,65 @@
+# ONLY for a VM that also runs k3s (our class VM, README §3.4). On a clean
+# VM, open port 8080 (or put Nginx/Caddy in front of Jenkins) instead.
+#
+# Jenkins runs on the VM itself (port 8080, not open to the internet).
+# k3s's Traefik owns ports 80/443, so it forwards jenkins.<IP>.nip.io to
+# Jenkins, and cert-manager gets a real HTTPS certificate from Let's Encrypt.
+# A Service with no selector + a hand-written EndpointSlice is how
+# Kubernetes points at something OUTSIDE the cluster (here: the host).
+#   kubectl --context k3s-dev apply -f jenkins-ingress.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: jenkins
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jenkins
+  namespace: jenkins
+spec:            # no selector: Kubernetes won't look for pods
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: jenkins-host
+  namespace: jenkins
+  labels:
+    kubernetes.io/service-name: jenkins   # ties this slice to the Service
+addressType: IPv4
+ports:
+  - name: http
+    port: 8080
+endpoints:
+  # The VM's own IP: change to yours. Must be an IP on the VM's network
+  # card (`ip -4 addr`); on clouds that NAT the public IP (e.g. AWS), use
+  # the private IP.
+  - addresses: ["143.14.22.130"]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jenkins
+  namespace: jenkins
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod   # ask cert-manager for a certificate
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [jenkins.143.14.22.130.nip.io]
+      secretName: jenkins-tls                         # cert-manager stores it here
+  rules:
+    - host: jenkins.143.14.22.130.nip.io               # change the IP to yours
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: jenkins
+                port:
+                  number: 80

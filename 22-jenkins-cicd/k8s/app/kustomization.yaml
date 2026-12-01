@@ -1,0 +1,37 @@
+# The whole three-tier app, as Jenkins deploys it (README §7).
+#   kubectl kustomize 22-jenkins-cicd/k8s/app      # show what would be applied
+# The Jenkinsfile renders this, replaces PIPELINE_TAG with the build's tag,
+# and pipes it to `kubectl apply -f -`.
+#
+# Copies of lesson 19 (Postgres, migrations, backend) and lesson 20
+# (frontend) - each lesson keeps its own copy, so it stands alone. Not
+# included: the Namespace (created once by an admin, ../setup/), the
+# Secret and the migrations ConfigMap (created by the pipeline from a
+# Jenkins credential and from database/migrations/).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: weather
+resources:
+  - postgres/configmap.yaml
+  - postgres/service.yaml
+  - postgres/statefulset.yaml
+  - postgres/migrate-job.yaml
+  - backend/configmap.yaml
+  - backend/deployment.yaml
+  - backend/service.yaml
+  - frontend/deployment.yaml
+  - frontend/service.yaml
+  - ingress.yaml
+# Images built by Jenkins with Podman are named localhost/<name>:<tag> and
+# imported straight into k3s - no registry. A tag other than "latest" makes
+# Kubernetes use the local copy (imagePullPolicy: IfNotPresent).
+images:
+  - name: three-tier-backend
+    newName: localhost/three-tier-backend
+    newTag: PIPELINE_TAG
+  - name: three-tier-frontend
+    newName: localhost/three-tier-frontend
+    newTag: PIPELINE_TAG
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: weather-board

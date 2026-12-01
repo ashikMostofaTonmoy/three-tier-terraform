@@ -1,0 +1,31 @@
+# Public entry point: https://weather.<IP>.nip.io, served by k3s's Traefik
+# with a Let's Encrypt certificate from cert-manager. Same routing as
+# lesson 20 §7: /api and /health go straight to the backend, everything
+# else to the frontend.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: weather
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [weather.143.14.22.130.nip.io]
+      secretName: weather-tls
+  rules:
+    - host: weather.143.14.22.130.nip.io   # change the IP to yours
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service: { name: backend, port: { number: 3000 } }
+          - path: /health
+            pathType: Exact
+            backend:
+              service: { name: backend, port: { number: 3000 } }
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: frontend, port: { number: 80 } }

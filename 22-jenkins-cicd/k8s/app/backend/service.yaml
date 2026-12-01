@@ -1,0 +1,20 @@
+# ClusterIP: one stable virtual IP and DNS name ("backend") inside the
+# cluster, load-balancing across every Ready backend pod. Not reachable
+# from outside the cluster; that's the next topic (Ingress).
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  labels:
+    app: backend # lets a ServiceMonitor find this Service (lesson 20 §12)
+spec:
+  type: ClusterIP
+  selector:
+    app: backend
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+    - name: metrics
+      port: 9200
+      targetPort: metrics
