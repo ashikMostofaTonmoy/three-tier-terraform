@@ -5,8 +5,9 @@
 # name on the shared Docker network, resolved by Docker's built-in DNS).
 
 server {
-    listen 80;
-    # server weather.143.14.22.130.nip.io;
+    # 8080, not 80: Nginx runs as a non-root user (Dockerfile), and only
+    # root may open ports below 1024.
+    listen 8080;
     root /usr/share/nginx/html;
     index index.html;
 

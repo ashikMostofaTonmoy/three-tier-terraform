@@ -80,7 +80,7 @@ services:
         BUILD_ID: ${IMAGE_TAG:-dev}
     restart: unless-stopped
     ports:
-      - "${HTTP_PORT:-8088}:80" # the ONLY port the app publishes
+      - "${HTTP_PORT:-8088}:8080" # the ONLY port the app publishes (non-root Nginx listens on 8080)
     depends_on:
       backend:
         condition: service_healthy

@@ -502,6 +502,12 @@ $ sudo iptables -t nat -S POSTROUTING | grep -i masq
 outside the bridge → `172.18.0.4:80` (frontend)". There is no rule for
 `db` or `backend`: they are **not reachable from outside the host**.
 
+> This capture was taken when the frontend's Nginx still listened on
+> port 80 inside the container. It now listens on **8080** (non-root
+> Nginx, §13), so today you publish `-p 80:8080` and the rule reads
+> `--dport 80 -j DNAT --to-destination 172.18.0.4:8080`: host port 80,
+> container port 8080. Same mechanism, one number different.
+
 ### 8.3 Name resolution: why the user-defined bridge matters
 
 On a user-defined network, Docker runs a small **DNS server at
@@ -720,7 +726,7 @@ flowchart LR
     browser(("browser")) -->|"GET /"| fe
     browser -->|"GET /api/v1/forecast"| fe
     subgraph net["Docker network weather-net"]
-        fe["frontend container<br/>Nginx :80<br/>/ → static files<br/>/api/, /health → proxy"] -->|"http://backend:3000"| be["backend container<br/>Node :3000"]
+        fe["frontend container<br/>Nginx :8080<br/>/ → static files<br/>/api/, /health → proxy"] -->|"http://backend:3000"| be["backend container<br/>Node :3000"]
         be -->|"db:5432"| db[("db container<br/>Postgres")]
     end
     be -->|"internet (NAT)"| om["Open-Meteo API"]
@@ -730,7 +736,7 @@ flowchart LR
 
 ```nginx
 server {
-    listen 80;
+    listen 8080;   # non-root Nginx: ports below 1024 need root (§13)
     root /usr/share/nginx/html;
     index index.html;
 
@@ -779,15 +785,31 @@ ARG BUILD_ID
 ENV BUILD_ID=${BUILD_ID}
 RUN npm run build
 
-FROM nginx:1.30-alpine
+FROM nginx/nginx-unprivileged:1.30-alpine
+USER root
 RUN apk upgrade --no-cache
+USER 101
 ENV BACKEND_URL=http://backend:3000
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /src/dist /usr/share/nginx/html
-EXPOSE 80
+EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --start-interval=1s --retries=3 \
-  CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1
+  CMD wget -qO- http://127.0.0.1:8080/ >/dev/null || exit 1
 ```
+
+**Why `nginx-unprivileged`?** The plain `nginx` image starts Nginx as
+**root**. If someone ever breaks into Nginx, they are root inside the
+container — one step closer to the host. The `nginx-unprivileged` image
+(same maintainers, same Nginx) runs it as user `nginx` (UID 101). Two
+consequences:
+
+- A non-root process may not open ports below 1024, so Nginx listens on
+  **8080** (`listen 8080;` in the config, `EXPOSE 8080`, the healthcheck).
+  Publish it as `-p 8088:8080` — host port 8088, container port 8080.
+- Installing packages needs root, so the Dockerfile switches to `USER root`
+  for the one `apk upgrade` step, then back to `USER 101`.
+
+Check it: `docker exec frontend id` prints `uid=101(nginx) gid=101(nginx)`.
 
 Two `FROM` lines, two **stages**:
 
@@ -803,7 +825,7 @@ flowchart LR
         n["node:24-alpine"] --> ci["npm ci<br/>(vite, react, …)"] --> b["vite build"] --> d["/src/dist<br/>150 kB"]
     end
     subgraph s2["stage 2: final image"]
-        ng["nginx:1.30-alpine"] --> cp["+ dist/<br/>+ nginx.conf.template"]
+        ng["nginx-unprivileged:1.30-alpine"] --> cp["+ dist/<br/>+ nginx.conf.template"]
     end
     d -->|"COPY --from=build"| cp
 ```
@@ -898,7 +920,7 @@ docker run -d --name backend --network weather-net \
   three-tier-backend
 
 # 4. the frontend: the ONLY published port. 8088 on your machine → 80 in the container
-docker run -d --name frontend --network weather-net -p 8088:80 three-tier-frontend
+docker run -d --name frontend --network weather-net -p 8088:8080 three-tier-frontend
 ```
 
 Check:
@@ -956,7 +978,7 @@ docker network rm weather-net
 
 > **Common pitfall: `Bind for 0.0.0.0:8080 failed: port is already
 > allocated`.** Something else on your machine (often another container)
-> already uses that host port. Pick another host port (`-p 8088:80`),
+> already uses that host port. Pick another host port (`-p 8089:8080`),
 > or find the owner with `docker ps --format '{{.Names}} {{.Ports}}'`.
 
 ## 16. Pushing images to Docker Hub
@@ -1102,7 +1124,7 @@ aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS
 ```
 
 Then run §15's four commands with the ECR image names
-(`$REG/three-tier-terraform-17/backend:latest`, …) and `-p 80:80`, and
+(`$REG/three-tier-terraform-17/backend:latest`, …) and `-p 80:8080`, and
 copy `database/migrations/001_create_search_history.sql` to the instance
 for the `db` container (or paste its `CREATE TABLE` into a file).
 
@@ -1114,6 +1136,9 @@ db        postgres:18-alpine                                                    
 $ curl -s localhost/health
 {"status":"ok","version":"unknown"}
 ```
+
+(Captured before the frontend moved to non-root Nginx on port 8080, §13.
+With today's image the `frontend` line ends in `0.0.0.0:80->8080/tcp`.)
 
 The images built on a Windows laptop run unchanged on an Ubuntu EC2
 instance. This is also the setup §2 and §8.2 inspected. Port 80 is

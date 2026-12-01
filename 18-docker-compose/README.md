@@ -53,7 +53,7 @@ Lesson 17 §15 needed five commands, in the right order, with long flags:
 docker network create weather-net
 docker run -d --name db --network weather-net -e POSTGRES_USER=app -e POSTGRES_PASSWORD=... -v ... postgres:18-alpine
 docker run -d --name backend --network weather-net -e DATABASE_URL=... three-tier-backend
-docker run -d --name frontend --network weather-net -p 8088:80 three-tier-frontend
+docker run -d --name frontend --network weather-net -p 8088:8080 three-tier-frontend
 # ...and to stop: docker rm -f frontend backend db; docker network rm weather-net
 ```
 
@@ -511,6 +511,11 @@ $ curl -s localhost:8088/health
 $ curl -s localhost:8088/api/v1/history | jq -c '[.rows[].city]'
 ["Chattogram", "Dhaka"]
 ```
+
+(Captured before the frontend moved to non-root Nginx on port 8080 —
+lesson 17 §13. With today's image the `frontend` line reads
+`0.0.0.0:8088->8080/tcp`. cAdvisor's own `8080/tcp` is inside its own
+container, so the two don't clash.)
 
 Open:
 
