@@ -695,14 +695,29 @@ history: the database survived the re-deploy.
 > The log stopped after `redo done` / `server started`; the processes sat
 > in `ep_poll`; and the kernel log (`dmesg`) showed
 > `apparmor="DENIED" operation="signal" … comm="postgres" … signal=urg`.
-> After an OS update (kernel 7.0.0-44), our node runs containers under a
-> **stacked** AppArmor profile that blocks signals between processes of
-> the same container — and Postgres wakes its helper processes with
-> signals. (`gosu`, which the image uses to switch from root to
-> `postgres`, hung the same way.) The fix, in
-> [`postgres/statefulset.yaml`](k8s/app/postgres/statefulset.yaml): run as
-> user 70 (no `gosu` needed) and `appArmorProfile: Unconfined` for this
-> pod only. Check your own node with `dmesg | grep DENIED`.
+> The cause is an Ubuntu hardening setting,
+> `kernel.apparmor_restrict_unprivileged_unconfined = 1` (default on
+> Ubuntu 26.04). With it, the switch of every new container to its
+> AppArmor profile is "converted to stacking" (`dmesg` says so), and the
+> stacked profile `cri-containerd.apparmor.d//&unconfined` blocks signals
+> between processes of the same container — Postgres wakes its helper
+> processes with signals. (`gosu`, which the image uses to switch from
+> root to `postgres`, hung the same way.) **The fix, once per node**
+> (root):
+>
+> ```bash
+> echo "kernel.apparmor_restrict_unprivileged_unconfined = 0" > /etc/sysctl.d/99-k3s-apparmor-unconfined.conf
+> sysctl --system
+> ```
+>
+> Containers started **after** that get the plain
+> `cri-containerd.apparmor.d (enforce)` profile again — still protected
+> by AppArmor, just not stacked (check: `cat /proc/<pid>/attr/current`).
+> Already-running containers keep the old profile until they restart.
+> If you can't change the node, exempt only the affected pod instead:
+> `securityContext: { appArmorProfile: { type: Unconfined } }`. Our
+> StatefulSet also runs Postgres as its own user (70), so `gosu` isn't
+> needed at all.
 
 > **Common pitfall: the fix is applied, but the pod doesn't change.** A
 > StatefulSet replaces its pods one by one and **waits for each to become

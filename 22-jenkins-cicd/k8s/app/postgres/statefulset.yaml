@@ -25,13 +25,9 @@ spec:
         runAsUser: 70
         runAsGroup: 70
         fsGroup: 70
-        # Our node (Ubuntu 26.04, kernel 7.0.0-44) runs containers under a
-        # STACKED AppArmor profile that blocks signals between processes of
-        # the same container. Postgres wakes its helper processes with
-        # signals, so it hangs at start-up. Exempt only this pod from
-        # AppArmor (README §7.5 pitfall). Remove once the node is fixed.
-        appArmorProfile:
-          type: Unconfined
+        # If Postgres hangs at start-up on an Ubuntu 26.04 node, see the
+        # AppArmor pitfall in README §7.5 (fixed on the node with one sysctl;
+        # `appArmorProfile: {type: Unconfined}` here is the per-pod fallback).
       containers:
         - name: postgres
           image: postgres:18-alpine
