@@ -1,0 +1,58 @@
+# Basic server monitoring, deployed BY Argo CD: kube-prometheus-stack
+# (Prometheus, node-exporter, kube-state-metrics, Grafana) straight from
+# its Helm repository. No `helm install` - Argo CD renders the chart with
+# these values and applies it. README §9.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 94.5.0
+    helm:
+      releaseName: kps
+      valuesObject:
+        grafana:
+          admin:
+            existingSecret: grafana-admin   # created from the command line, never in Git
+            userKey: admin-user
+            passwordKey: admin-password
+          ingress:
+            enabled: true
+            ingressClassName: traefik
+            annotations:
+              cert-manager.io/cluster-issuer: letsencrypt-prod
+            hosts: [grafana.143.14.22.130.nip.io]   # change the IP to yours
+            tls:
+              - hosts: [grafana.143.14.22.130.nip.io]
+                secretName: grafana-tls
+          defaultDashboardsTimezone: utc
+        prometheus:
+          prometheusSpec:
+            retention: 3d
+            resources:
+              requests: { cpu: 100m, memory: 400Mi }
+              limits: { memory: 1Gi }
+        # Basic setup: metrics and dashboards, no alert routing.
+        alertmanager: { enabled: false }
+        # k3s runs these inside one k3s process, not as separate pods:
+        # scraping them the usual way only produces "down" targets.
+        kubeEtcd: { enabled: false }
+        kubeControllerManager: { enabled: false }
+        kubeScheduler: { enabled: false }
+        kubeProxy: { enabled: false }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # The chart's CRDs are too big for a normal (client-side) apply.
+      - ServerSideApply=true

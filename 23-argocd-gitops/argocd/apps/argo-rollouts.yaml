@@ -1,0 +1,30 @@
+# Argo Rollouts: a controller that adds the Rollout resource - a
+# Deployment with canary / blue-green steps, pauses and automatic
+# analysis. Installed BY Argo CD from its Helm chart. README §10.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argo-rollouts
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://argoproj.github.io/argo-helm
+    chart: argo-rollouts
+    targetRevision: 2.43.12   # Argo Rollouts v1.10.2
+    helm:
+      releaseName: argo-rollouts
+      valuesObject:
+        # The Rollouts dashboard has NO login: keep it inside the cluster
+        # and open it with port-forward (README §10.5), never an Ingress.
+        dashboard:
+          enabled: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argo-rollouts
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
