@@ -19,8 +19,8 @@
 > web-console steps (setup wizard, credentials, nodes, jobs) were done
 > with the Jenkins CLI and script console using the same values; menu
 > names are those of 2.580.3, and the **screenshots** were taken in Chrome
-> on those exact screens (wizard: the Docker install). Not run: the Windows **MSI** install (§4.3)
-> and the clean-up (§10) — everything was left running for class.
+> on those exact screens (wizard: the Docker install). Not run: the Windows **MSI** install (§4.3).
+> The clean-up (§10) ran on 2026-12-01 and its checks came back empty.
 
 **Contents**
 
@@ -955,7 +955,8 @@ What this lab does, and why:
 
 ## 10. Clean up
 
-Newest piece first. (Not run — the setup was left running for class.)
+Newest piece first. (Ran on 2026-12-01; every check in step 6 came back
+as shown.)
 
 **1. Windows laptop** (PowerShell):
 
@@ -993,6 +994,7 @@ loginctl disable-linger jenkins
 DEBIAN_FRONTEND=noninteractive apt purge -y jenkins podman uidmap openjdk-21-jre-headless
 DEBIAN_FRONTEND=noninteractive apt autoremove --purge -y
 rm -rf /var/lib/jenkins /var/cache/jenkins /var/log/jenkins
+rm -rf /etc/systemd/system/jenkins.service.d && systemctl daemon-reload   # UTC drop-in (§3.5)
 rm -f /etc/apt/sources.list.d/jenkins.list /etc/apt/keyrings/jenkins-keyring.asc
 rm -f /etc/sudoers.d/jenkins-k3s-import /usr/local/sbin/k3s-import-images
 sed -i '/^jenkins:/d' /etc/subuid /etc/subgid
