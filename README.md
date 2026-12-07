@@ -385,6 +385,22 @@ All `0` (assuming nothing else lives in the account) means nothing is billing.
 | Create pipeline to execute scripts in Windows / Linux | [22](22-jenkins-cicd/) §8 |
 | Create pipeline to deploy AWS resources with Terraform | replaced, as decided for this batch: §7 builds and deploys to Kubernetes instead (Terraform itself is lessons 01-16) |
 
+### CI/CD with GitOps
+
+| # | Lesson | What it covers |
+|---|---|---|
+| [23](23-argocd-gitops/) | Argo CD, Argo Rollouts, server monitoring | CI vs continuous delivery vs deployment; push vs pull (GitOps); where Terraform fits next to Argo CD; Argo CD v3.6 on k3s behind Traefik; GitHub Actions that builds to GHCR and commits the new tag (no secrets); the app of apps; sync waves and a migration hook; auto-sync, prune and self-heal (drift undone in 1 s); rollback with `git revert`; kube-prometheus-stack and Argo Rollouts installed by Argo CD from Helm charts; the backend as a canary checked by a Prometheus analysis, with promote, abort and retry; screenshots; clean-up steps |
+
+**Syllabus map — CI/CD pipelines (GitOps)**
+
+| Topic | Where it's taught |
+|---|---|
+| Overview of CI/CD Pipelines | [23](23-argocd-gitops/) §1, §5, §7.3 |
+| Updating Pipeline Configurations | [23](23-argocd-gitops/) §7 |
+| Introduction to Kubernetes Deployment with Terraform | [23](23-argocd-gitops/) §2 (where Terraform fits); in-cluster deployment is done with Argo CD instead, as decided for this batch (§4, §6) |
+| Basic Server Monitoring Setup | [23](23-argocd-gitops/) §9 |
+| *Extra:* progressive delivery with Argo Rollouts | [23](23-argocd-gitops/) §10 |
+
 ## Repo layout
 
 ```sh
@@ -397,8 +413,9 @@ three-tier-terraform/
 ├── scripts/probe.sh                  # "users": request traffic + what answered (lessons 13-16)
 ├── scripts/cpu-load.sh               # CPU load on an Auto Scaling group via SSM (lesson 13)
 ├── .github/workflows/                # lesson 15 (asg-deploy.yml), 16 (blue-green-deploy.yml),
-│                                      18 (docker-deploy.yml) — manual trigger
-├── 01-terraform-fundamentals/ .. 22-jenkins-cicd/   (19-20: Kubernetes manifests + Helm values; 21: Zabbix on a VM; 22: Jenkinsfiles; no Terraform)
+│                                      18 (docker-deploy.yml) — manual trigger;
+│                                      23 (gitops-build.yml) — on push to frontend/, backend/
+├── 01-terraform-fundamentals/ .. 23-argocd-gitops/   (19-20: Kubernetes manifests + Helm values; 21: Zabbix on a VM; 22: Jenkinsfiles; 23: Argo CD Applications; no Terraform)
 │   └── modules/                      each lesson's own COPY of whichever modules it needs —
 │                                      cd in, terraform init, and it works with nothing
 │                                      outside that folder

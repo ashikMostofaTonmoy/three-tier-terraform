@@ -1058,4 +1058,4 @@ First look: the build's **Console Output**; the Jenkins log
 
 ---
 
-**Next:** this is the last lesson so far. Back to the [course overview](../README.md).
+**Next:** [23 — CI/CD with GitOps: Argo CD and Argo Rollouts](../23-argocd-gitops/) — the same app, deployed by an agent inside the cluster that pulls from Git.
