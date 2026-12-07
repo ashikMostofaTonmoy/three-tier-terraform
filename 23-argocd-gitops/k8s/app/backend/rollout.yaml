@@ -1,7 +1,9 @@
-# The backend: stateless, so a Deployment (not a StatefulSet). Two pods
-# behind one Service; a rolling update replaces them one at a time.
-apiVersion: apps/v1
-kind: Deployment
+# The backend, as an Argo Rollouts "Rollout" instead of a Deployment
+# (README §10). Same pod template as the Deployment of lesson 22; only
+# `strategy` changes: a new version starts as a CANARY on half the pods,
+# Prometheus checks its error rate, then a person promotes it.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
 metadata:
   name: backend
   annotations:
@@ -12,10 +14,25 @@ spec:
     matchLabels:
       app: backend
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
+    canary:
       maxUnavailable: 0 # never go below 2 ready pods during an update
       maxSurge: 1
+      steps:
+        # 1. One of the two pods runs the new version (no traffic router:
+        #    the Service spreads requests over all pods, so ~50 %).
+        - setWeight: 50
+        # 2. Ask Prometheus: does the canary answer without 5xx errors?
+        #    A failed analysis ABORTS: back to the old version, by itself.
+        - analysis:
+            templates:
+              - templateName: backend-success-rate
+            args:
+              - name: canary-hash
+                valueFrom:
+                  podTemplateHashValue: Latest
+        # 3. Wait for a person: "promote" in the Argo CD UI or
+        #    `kubectl argo rollouts promote backend -n weather`.
+        - pause: {}
   template:
     metadata:
       labels:

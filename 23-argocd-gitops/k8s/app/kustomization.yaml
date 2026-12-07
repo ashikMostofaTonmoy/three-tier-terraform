@@ -14,7 +14,9 @@ resources:
   - postgres/statefulset.yaml
   - postgres/migrate-job.yaml
   - backend/configmap.yaml
-  - backend/deployment.yaml
+  - backend/rollout.yaml
+  - backend/analysis-template.yaml
+  - backend/servicemonitor.yaml
   - backend/service.yaml
   - frontend/deployment.yaml
   - frontend/service.yaml
@@ -42,7 +44,7 @@ images:
 # tag above is the only thing CI has to change.
 replacements:
   - source:
-      kind: Deployment
+      kind: Rollout
       name: backend
       fieldPath: spec.template.spec.containers.[name=backend].image
       options: {delimiter: ":", index: 1}

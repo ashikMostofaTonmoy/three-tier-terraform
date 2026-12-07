@@ -1,0 +1,26 @@
+# How Argo Rollouts decides whether a canary is good (README §10.3):
+# ask Prometheus, three times 20 s apart, what share of the canary's
+# requests did NOT end in a 5xx error. Below 95 % once = fail = abort.
+# Kubelet's health probes alone keep a few requests flowing, so the
+# query always has data.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: backend-success-rate
+spec:
+  args:
+    - name: canary-hash   # filled in by the Rollout: the new pods' hash
+  metrics:
+    - name: success-rate
+      initialDelay: 30s   # let Prometheus scrape the new pod twice first
+      interval: 20s
+      count: 3
+      failureLimit: 0
+      successCondition: result[0] >= 0.95
+      provider:
+        prometheus:
+          address: http://kps-kube-prometheus-stack-prometheus.monitoring.svc:9090
+          query: |
+            sum(rate(http_requests_total{namespace="weather", rollouts_pod_template_hash="{{args.canary-hash}}", status_code!~"5.."}[1m]))
+            /
+            sum(rate(http_requests_total{namespace="weather", rollouts_pod_template_hash="{{args.canary-hash}}"}[1m]))

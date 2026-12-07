@@ -1,0 +1,16 @@
+# "Prometheus, scrape the 'metrics' port of every backend pod every 15 s"
+# (lesson 20 §13.4). podTargetLabels copies the pod's Rollouts hash label
+# onto every series, so a query can pick the CANARY pods only
+# (analysis-template.yaml).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: backend
+spec:
+  selector:
+    matchLabels:
+      app: backend
+  podTargetLabels: [rollouts-pod-template-hash]
+  endpoints:
+    - port: metrics
+      interval: 15s
