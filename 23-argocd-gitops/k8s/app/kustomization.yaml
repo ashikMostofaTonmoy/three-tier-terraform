@@ -36,10 +36,10 @@ configMapGenerator:
 images:
   - name: three-tier-backend
     newName: ghcr.io/ashikmostofatonmoy/three-tier-backend
-    newTag: 00dfda5
+    newTag: a449268
   - name: three-tier-frontend
     newName: ghcr.io/ashikmostofatonmoy/three-tier-frontend
-    newTag: 00dfda5
+    newTag: a449268
 # /health reports APP_VERSION. Copy the backend's image tag into it, so the
 # tag above is the only thing CI has to change.
 replacements:
