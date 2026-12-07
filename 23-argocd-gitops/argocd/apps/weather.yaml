@@ -15,5 +15,10 @@ spec:
     server: https://kubernetes.default.svc
     namespace: weather
   syncPolicy:
+    # Sync on its own when main changes (polled every ~3 minutes), delete
+    # what was removed from Git, and undo changes made by hand (§7.1).
+    automated:
+      prune: true
+      selfHeal: true
     syncOptions:
       - CreateNamespace=true
