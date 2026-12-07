@@ -34,10 +34,10 @@ configMapGenerator:
 images:
   - name: three-tier-backend
     newName: ghcr.io/ashikmostofatonmoy/three-tier-backend
-    newTag: bootstrap
+    newTag: 00dfda5
   - name: three-tier-frontend
     newName: ghcr.io/ashikmostofatonmoy/three-tier-frontend
-    newTag: bootstrap
+    newTag: 00dfda5
 # /health reports APP_VERSION. Copy the backend's image tag into it, so the
 # tag above is the only thing CI has to change.
 replacements:
@@ -45,9 +45,9 @@ replacements:
       kind: Deployment
       name: backend
       fieldPath: spec.template.spec.containers.[name=backend].image
-      options: { delimiter: ":", index: 1 }
+      options: {delimiter: ":", index: 1}
     targets:
-      - select: { kind: ConfigMap, name: backend-config }
+      - select: {kind: ConfigMap, name: backend-config}
         fieldPaths: [data.APP_VERSION]
 labels:
   - pairs:
