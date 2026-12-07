@@ -64,6 +64,12 @@ spec:
             - configMapRef:
                 name: postgres-config     # POSTGRES_DB, POSTGRES_USER (shared with the db)
           env:
+            # Shown by /health. In the POD TEMPLATE, not the shared
+            # ConfigMap: each pod then reports its own version, also when
+            # old and new pods run side by side (README §10.4 pitfall).
+            # kustomization.yaml copies the image tag here.
+            - name: APP_VERSION
+              value: set-by-kustomize
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef: { name: postgres-secret, key: POSTGRES_PASSWORD }

@@ -40,8 +40,9 @@ images:
   - name: three-tier-frontend
     newName: ghcr.io/ashikmostofatonmoy/three-tier-frontend
     newTag: a449268
-# /health reports APP_VERSION. Copy the backend's image tag into it, so the
-# tag above is the only thing CI has to change.
+# /health reports APP_VERSION. Copy the backend's image tag into the
+# Rollout's APP_VERSION variable, so the tag above is the only thing CI
+# has to change.
 replacements:
   - source:
       kind: Rollout
@@ -49,8 +50,9 @@ replacements:
       fieldPath: spec.template.spec.containers.[name=backend].image
       options: {delimiter: ":", index: 1}
     targets:
-      - select: {kind: ConfigMap, name: backend-config}
-        fieldPaths: [data.APP_VERSION]
+      - select: {kind: Rollout, name: backend}
+        fieldPaths:
+          - spec.template.spec.containers.[name=backend].env.[name=APP_VERSION].value
 labels:
   - pairs:
       app.kubernetes.io/part-of: weather-board

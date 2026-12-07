@@ -10,4 +10,3 @@ data:
   METRICS_HOST: 0.0.0.0
   DB_HOST: postgres # the database Service's name: Kubernetes DNS resolves it
   DB_PORT: "5432"
-  APP_VERSION: "set-by-kustomize" # shown by /health; kustomization.yaml copies the image tag here
