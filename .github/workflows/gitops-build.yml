@@ -1,0 +1,103 @@
+# Lesson 23: CI for GitOps. Build both images, push them to GitHub's
+# container registry (GHCR), then COMMIT the new tag to
+# 23-argocd-gitops/k8s/app/kustomization.yaml. That commit is the deploy:
+# Argo CD sees main change and makes the cluster match it.
+#
+#   build 2 images (tag = short SHA) -> push to ghcr.io -> edit
+#   kustomization.yaml -> git commit + push        (no kubectl, no kubeconfig)
+#
+# Compare with lesson 20's k8s-deploy.yml: there CI held a kubeconfig and
+# ran `kubectl set image` (push). Here CI never touches the cluster; Argo CD,
+# inside the cluster, pulls the change from Git (README §1.3).
+#
+# No secrets to create: GITHUB_TOKEN (given to every run) can push to this
+# repository's GHCR packages and commit to the repository.
+name: GitOps build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["frontend/**", "backend/**", ".github/workflows/gitops-build.yml"]
+
+permissions:
+  contents: write   # commit the new tag
+  packages: write   # push to ghcr.io
+
+# Two runs at once would race to commit the tag: queue them instead.
+concurrency:
+  group: gitops-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      KUSTOMIZATION: 23-argocd-gitops/k8s/app/kustomization.yaml
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Decide the tag and image names
+        id: v
+        run: |
+          # Image names must be lowercase; GitHub user names may not be.
+          OWNER=${GITHUB_REPOSITORY_OWNER,,}
+          echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "backend=ghcr.io/$OWNER/three-tier-backend" >> "$GITHUB_OUTPUT"
+          echo "frontend=ghcr.io/$OWNER/three-tier-frontend" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v3
+
+      # The source label links the package to this repository on GitHub.
+      - name: Build and push backend
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          tags: ${{ steps.v.outputs.backend }}:${{ steps.v.outputs.tag }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build and push frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: true
+          build-args: BUILD_ID=${{ steps.v.outputs.tag }}
+          tags: ${{ steps.v.outputs.frontend }}:${{ steps.v.outputs.tag }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      # yq (preinstalled on GitHub's ubuntu runners) edits YAML in place and
+      # keeps the comments. Only the two newTag values change.
+      - name: Write the new tag into the manifests
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          yq -i '(.images[] | select(.name == "three-tier-backend" or .name == "three-tier-frontend")).newTag = strenv(TAG)' "$KUSTOMIZATION"
+          git diff
+
+      # A commit made with GITHUB_TOKEN does not start new workflow runs,
+      # so this can't loop. If main moved during the build, rebase and retry.
+      - name: Commit and push the tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$KUSTOMIZATION"
+          git diff --cached --quiet && { echo "tag unchanged, nothing to commit"; exit 0; }
+          git commit -m "deploy: weather ${{ steps.v.outputs.tag }}"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1

@@ -1,0 +1,50 @@
+# Apply database/migrations/*.sql, then exit. A Job runs a pod to
+# COMPLETION (unlike a Deployment, which keeps pods running). The SQL comes
+# from the db-migrations ConfigMap, generated from the repo's files
+# (lesson 19 README §9). The files are re-runnable, so the Job can run on every deploy.
+#
+# Argo CD: a Sync HOOK, not a normal resource. A Job can't be changed once
+# created, so on every sync Argo CD deletes the old one and creates it
+# again (BeforeHookCreation). Wave 1: after Postgres (wave 0) is healthy,
+# before the backend (wave 2) starts. README §6.3.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-migrate
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 4               # retry a failed pod up to 4 times
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: postgres:18-alpine # only for its psql client
+          envFrom:
+            - configMapRef:
+                name: postgres-config
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: { name: postgres-secret, key: POSTGRES_PASSWORD }
+            - name: PGHOST
+              value: postgres # the Service name: Kubernetes DNS resolves it
+          command: ["sh", "-c"]
+          args:
+            - |
+              until pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do echo "waiting for postgres"; sleep 2; done
+              for f in /migrations/*.sql; do
+                echo "applying $f"
+                psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -f "$f" || exit 1
+              done
+              echo "migrations done"
+          volumeMounts:
+            - name: migrations
+              mountPath: /migrations
+      volumes:
+        - name: migrations
+          configMap:
+            name: db-migrations

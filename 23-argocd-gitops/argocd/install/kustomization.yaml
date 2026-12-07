@@ -1,0 +1,27 @@
+# Argo CD itself: the project's official install manifest, pinned to one
+# release, plus two settings changed for this cluster. README §4.1.
+#   kubectl --context k3s-dev create namespace argocd
+#   kubectl --context k3s-dev apply -k 23-argocd-gitops/argocd/install --server-side --force-conflicts
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.4/manifests/install.yaml
+  - ingress.yaml
+patches:
+  # 1. Traefik terminates HTTPS (Let's Encrypt) and forwards plain HTTP to
+  #    argocd-server - so the server must not insist on its own TLS.
+  - target: { kind: ConfigMap, name: argocd-cmd-params-cm }
+    patch: |-
+      - op: add
+        path: /data
+        value:
+          server.insecure: "true"
+  # 2. Let kustomize read files outside an app's folder: the weather app
+  #    takes its SQL from database/migrations/ (k8s/app/kustomization.yaml).
+  - target: { kind: ConfigMap, name: argocd-cm }
+    patch: |-
+      - op: add
+        path: /data
+        value:
+          kustomize.buildOptions: --load-restrictor LoadRestrictionsNone

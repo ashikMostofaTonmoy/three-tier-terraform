@@ -1,0 +1,74 @@
+# PostgreSQL as a StatefulSet: a stable name (postgres-0), stable storage
+# (its own PersistentVolumeClaim, kept when the pod is deleted or
+# rescheduled), and ordered start/stop. README §5-6.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: postgres # the headless Service above: gives pods their DNS names
+  replicas: 1           # one primary; Postgres replication is not a replicas: 2 away
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      terminationGracePeriodSeconds: 30 # let Postgres shut down cleanly
+      securityContext:
+        # Start Postgres directly as the image's "postgres" user (UID 70 in
+        # the Alpine image) instead of as root: safer, and the entrypoint
+        # skips its root-to-postgres switch (gosu).
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        # If Postgres hangs at start-up on an Ubuntu 26.04 node, see the
+        # AppArmor pitfall in README §7.5 (fixed on the node with one sysctl;
+        # `appArmorProfile: {type: Unconfined}` here is the per-pod fallback).
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          envFrom:
+            - configMapRef:
+                name: postgres-config # POSTGRES_DB, POSTGRES_USER
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: POSTGRES_PASSWORD
+          volumeMounts:
+            # Postgres 18 images keep data in /var/lib/postgresql/18/docker:
+            # mount the PARENT (lesson 18 §3.2).
+            - name: data
+              mountPath: /var/lib/postgresql
+          readinessProbe: # "can take connections" -> added to the Service
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            periodSeconds: 5
+          livenessProbe: # "is alive" -> restarted if this keeps failing
+            exec:
+              command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 512Mi }
+  # One PVC per pod, created from this template: data-postgres-0.
+  # Deleting the StatefulSet does NOT delete it: the data outlives the pods.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path # k3s's built-in provisioner (lesson 19 README §5.3)
+        resources:
+          requests:
+            storage: 1Gi

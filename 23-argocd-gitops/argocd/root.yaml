@@ -1,0 +1,21 @@
+# The ONE Application applied by hand (README §6.2). It watches
+# argocd/apps/ in Git and creates every Application it finds there
+# ("app of apps"). From then on, adding or changing an app = a commit.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ashikMostofaTonmoy/three-tier-terraform.git
+    targetRevision: main
+    path: 23-argocd-gitops/argocd/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true     # an Application file deleted from Git -> Application deleted
+      selfHeal: true  # an Application changed by hand -> put back as in Git

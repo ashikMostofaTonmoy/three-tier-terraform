@@ -1,0 +1,19 @@
+# The three-tier app: Argo CD keeps namespace "weather" equal to
+# k8s/app/ on main. README §6 and §7.1.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: weather
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ashikMostofaTonmoy/three-tier-terraform.git
+    targetRevision: main
+    path: 23-argocd-gitops/k8s/app
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: weather
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

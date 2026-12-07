@@ -1,0 +1,22 @@
+# The Argo CD web console and API: https://argocd.<IP>.nip.io through k3s's
+# Traefik, with a Let's Encrypt certificate from cert-manager. The CLI
+# talks to the same URL with --grpc-web (README §4.3).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd-server
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [argocd.143.14.22.130.nip.io]
+      secretName: argocd-server-tls-public
+  rules:
+    - host: argocd.143.14.22.130.nip.io   # change the IP to yours
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: argocd-server, port: { number: 80 } }

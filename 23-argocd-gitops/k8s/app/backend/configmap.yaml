@@ -1,0 +1,13 @@
+# The backend's non-secret settings. Same variables as compose.yaml's
+# backend service (lesson 18), now as a ConfigMap.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backend-config
+data:
+  PORT: "3000"
+  LOG_LEVEL: info
+  METRICS_HOST: 0.0.0.0
+  DB_HOST: postgres # the database Service's name: Kubernetes DNS resolves it
+  DB_PORT: "5432"
+  APP_VERSION: "set-by-kustomize" # shown by /health; kustomization.yaml copies the image tag here

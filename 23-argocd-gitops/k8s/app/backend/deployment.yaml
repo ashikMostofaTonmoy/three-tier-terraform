@@ -1,0 +1,83 @@
+# The backend: stateless, so a Deployment (not a StatefulSet). Two pods
+# behind one Service; a rolling update replaces them one at a time.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  annotations:
+    argocd.argoproj.io/sync-wave: "2" # after Postgres (0) and the migrations (1)
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: backend
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0 # never go below 2 ready pods during an update
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      # Public image: no credentials needed. For a PRIVATE repository,
+      # create a docker-registry Secret and uncomment (lesson 19 README §4.3):
+      # imagePullSecrets:
+      #   - name: regcred
+      # Wait for the database before starting the app: an init container
+      # runs to completion BEFORE the app container starts.
+      initContainers:
+        - name: wait-for-db
+          image: postgres:18-alpine
+          command: ["sh", "-c", "until pg_isready -h postgres -p 5432; do echo waiting for postgres; sleep 2; done"]
+      containers:
+        - name: backend
+          # Built by GitHub Actions and pushed to GHCR; the workflow writes
+          # the tag into ../kustomization.yaml `images:`, Argo CD applies it.
+          image: three-tier-backend
+          ports:
+            - name: http
+              containerPort: 3000
+            - name: metrics
+              containerPort: 9200
+          envFrom:
+            - configMapRef:
+                name: backend-config      # PORT, LOG_LEVEL, DB_HOST, ...
+            - configMapRef:
+                name: postgres-config     # POSTGRES_DB, POSTGRES_USER (shared with the db)
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: postgres-secret, key: POSTGRES_PASSWORD }
+            # $(VAR) = Kubernetes fills in variables defined above. The
+            # app only reads DATABASE_URL, so it's assembled here.
+            - name: DATABASE_URL
+              value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(POSTGRES_DB)
+          startupProbe: # give a slow start up to 30 s before liveness counts
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 15
+          readinessProbe: # only Ready pods receive traffic from the Service
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+          livenessProbe: # restart a hung process
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          # On shutdown, keep serving 5 s before SIGTERM: Ingress controllers
+          # learn that this pod is leaving a moment AFTER Kubernetes decides
+          # it. Without this, a rolling update drops a request now and then
+          # (measured in lesson 20 §17.4).
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            # The image says `USER node`, a NAME. runAsNonRoot can only check
+            # a NUMBER, so give the UID explicitly (lesson 19 README §8.3 pitfall).
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false

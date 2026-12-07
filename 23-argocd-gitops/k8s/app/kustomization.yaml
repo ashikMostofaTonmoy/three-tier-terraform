@@ -1,0 +1,54 @@
+# The whole three-tier app, as Argo CD deploys it (README §6).
+#   kubectl kustomize 23-argocd-gitops/k8s/app      # what Argo CD will apply
+#
+# Copies of lesson 19 (Postgres, migrations, backend) and lesson 20
+# (frontend) - each lesson keeps its own copy, so it stands alone. Not in
+# Git: the database password Secret (created once from the command line,
+# README §6.1). Argo CD creates the namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: weather
+resources:
+  - postgres/configmap.yaml
+  - postgres/service.yaml
+  - postgres/statefulset.yaml
+  - postgres/migrate-job.yaml
+  - backend/configmap.yaml
+  - backend/deployment.yaml
+  - backend/service.yaml
+  - frontend/deployment.yaml
+  - frontend/service.yaml
+  - ingress.yaml
+# The SQL migrations, straight from the repo's database/migrations/. The
+# file lives OUTSIDE this folder, which kustomize refuses by default; Argo
+# CD is told to allow it (argocd/install/kustomization.yaml, README §4.1).
+# The generated name gets a hash suffix (db-migrations-<hash>) that changes
+# with the SQL, and kustomize renames the reference in migrate-job.yaml.
+configMapGenerator:
+  - name: db-migrations
+    files:
+      - ../../../database/migrations/001_create_search_history.sql
+# Which image to run. The CI workflow (.github/workflows/gitops-build.yml)
+# changes ONLY these two newTag lines and commits - that commit is the
+# deploy. Never edit them by hand on main, except to roll back (README §8).
+images:
+  - name: three-tier-backend
+    newName: ghcr.io/ashikmostofatonmoy/three-tier-backend
+    newTag: bootstrap
+  - name: three-tier-frontend
+    newName: ghcr.io/ashikmostofatonmoy/three-tier-frontend
+    newTag: bootstrap
+# /health reports APP_VERSION. Copy the backend's image tag into it, so the
+# tag above is the only thing CI has to change.
+replacements:
+  - source:
+      kind: Deployment
+      name: backend
+      fieldPath: spec.template.spec.containers.[name=backend].image
+      options: { delimiter: ":", index: 1 }
+    targets:
+      - select: { kind: ConfigMap, name: backend-config }
+        fieldPaths: [data.APP_VERSION]
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: weather-board
