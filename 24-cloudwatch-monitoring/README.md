@@ -116,6 +116,36 @@ How it compares with what you used before:
 | Cost | your servers | your server | per metric, per GB of logs, per alarm |
 | Outside AWS | anywhere | anywhere | possible (agent with keys), but made for AWS |
 
+### Monitoring theory in brief
+
+**Three kinds of telemetry.** Every monitoring tool works with some mix
+of these:
+
+| Kind | What it is | Good for | In CloudWatch |
+|---|---|---|---|
+| **Metrics** | numbers over time, cheap to store | trends, dashboards, alarms | Metrics |
+| **Logs** | text events with detail | "what exactly happened at 14:02?" | Logs, Logs Insights |
+| **Traces** | one request followed across services | "which service made it slow?" | Application Signals, X-Ray |
+
+**What to measure — two classic checklists.**
+
+- **USE** (for *resources*: CPU, memory, disk, network) — **U**tilization
+  (how busy), **S**aturation (how much work is waiting), **E**rrors.
+- **RED** (for *services*: an API, a website) — **R**ate (requests per
+  second), **E**rrors (failed requests), **D**uration (latency).
+- Google's **four golden signals** combine them: latency, traffic,
+  errors, saturation.
+
+**Symptoms vs causes.** Users feel *symptoms* (errors, slowness,
+downtime). *Causes* (CPU, memory, a full disk) explain them. Alert on
+symptoms; keep causes on dashboards for diagnosis (§5.5).
+
+**Resolution and retention.** A 1-minute metric shows a 2-minute spike;
+a 5-minute one averages it away. CloudWatch keeps 1-minute data for
+15 days, 5-minute data for 63 days and 1-hour data for 15 months — older
+data gets coarser automatically. Logs are kept as long as the log
+group's retention says (default: forever, and you pay for it).
+
 ---
 
 ## 2. Lab layout and cost
@@ -180,6 +210,22 @@ export AWS_PROFILE=gen-developer AWS_REGION=ap-south-1
 ---
 
 ## 3. Setup and integration: a server
+
+**Theory: what to watch on a server.** Apply USE to each resource:
+
+| Resource | Utilization | Saturation | Errors | Who reports it |
+|---|---|---|---|---|
+| CPU | `CPUUtilization` % | load average, run queue | — | EC2 (hypervisor) |
+| Memory | `mem_used_percent` | swap in use, OOM kills | — | **agent** (inside the OS) |
+| Disk | `disk_used_percent` | I/O wait, queue length | read/write errors | **agent** / EBS |
+| Network | bytes in/out | dropped packets | — | EC2 |
+| The app | requests/min | queue, slow requests | 5xx count | **logs** → metric filter |
+
+The rule of thumb: the hypervisor sees the *outside* of the VM (CPU,
+network, status); everything *inside* (memory, disk space, logs, the
+app) needs an agent. "Integration" in CloudWatch means exactly this —
+installing the agent, giving it an IAM role, and telling it what to
+collect.
 
 ### 3.1 What EC2 gives you for free, and what it can't see
 
@@ -305,6 +351,21 @@ During the test of §5.5 — two load runs of 6–7 minutes each, the CPU at
 
 ![CloudWatch dashboard: alarms, CPU, memory/disk, 5xx, anomaly band, Logs Insights table](images/05-dashboard.png)
 
+**How to read it** — this is how you diagnose with a dashboard: look
+for widgets that change **at the same time**.
+
+| Widget | What it shows | What we learn |
+|---|---|---|
+| Alarms (top row) | red = ALARM, green = OK | at a glance: what's wrong right now |
+| CPU % | two plateaus at 100 %, crossing the red 70 % line | two load periods; each one long enough to trip `web-cpu-high` |
+| Memory and disk % | flat around 25 % | the load was **CPU only** — memory and disk are not the problem |
+| Nginx 5xx per minute | ~58 errors/min in the **same** two windows as the CPU | busy **and** failing at once → that's what the composite alarm detects |
+| Orders and the anomaly band | grey band follows the daily rhythm; the line stays inside, then jumps above it (red points) | the model expected ~100, got 2–4× more → anomaly |
+| Logs Insights table | 1,320 × `200` on `/`, 780 × `500` on `/fail` | the errors come from **one path** — logs tell you *where*, metrics only *how many* |
+
+From metric to log to cause, in one page: CPU high + errors up → the
+errors are all `/fail` → look at that code path.
+
 > A dashboard is just JSON. Build it in the console, then **Actions →
 > View/edit source** and paste it into Terraform — that's how this one
 > was made.
@@ -312,6 +373,37 @@ During the test of §5.5 — two load runs of 6–7 minutes each, the CPU at
 ---
 
 ## 4. Monitoring Kubernetes clusters
+
+**Theory: four levels to watch.** A Kubernetes problem can live at any
+level, and each level has its own signals:
+
+```mermaid
+flowchart TB
+  cp["Control plane<br/>API server requests, latency, errors;<br/>etcd size; audit log"]
+  node["Nodes<br/>CPU, memory, disk, pods per node,<br/>Ready / NotReady"]
+  pod["Pods and containers<br/>CPU and memory vs requests and limits,<br/>restarts, OOMKilled, Pending"]
+  app["Application<br/>rate, errors, duration (RED),<br/>dependencies"]
+  cp --> node --> pod --> app
+```
+
+| Signal | Means | Usually caused by |
+|---|---|---|
+| Container **restarts** going up | the container keeps crashing (CrashLoopBackOff) | a bug, bad config, failing liveness probe, OOM |
+| **OOMKilled** | the container used more memory than its limit | limit too low, or a memory leak |
+| Pods **Pending** | the scheduler can't place them | not enough CPU/memory **requested** room on any node |
+| **CPU throttling** | the container hit its CPU limit and was slowed | CPU limit too low |
+| Node **NotReady** | kubelet stopped reporting | node crashed, network, disk full |
+| API server **latency/errors** up | the control plane is overloaded | too many clients, big LIST calls |
+
+**Used vs reserved** — the most useful pair in Container Insights:
+
+- **Reserved** = the sum of the pods' **requests**: what the scheduler
+  has promised away. A node "full" of reservations accepts no new pods,
+  even if its real usage is low.
+- **Utilization** = what the pods really use right now.
+- Used ≪ reserved → requests are too generous, you pay for idle
+  capacity. Used ≫ reserved → requests are too small; under pressure
+  those pods are the first to be evicted or killed.
 
 ### 4.1 The cluster
 
@@ -400,11 +492,30 @@ objects) — with no Prometheus to run:
 
 ![Container Insights overview of the ostad-l24-eks cluster](images/08-container-insights.png)
 
+**How to read it:**
+
+| Part | Value | What we learn |
+|---|---|---|
+| Green hexagon | the cluster | healthy; it turns orange/red when its alarms fire |
+| Clusters CPU | used 5 %, reserved 36 % | requests are ~7× what the pods use → CPU requests could be lowered |
+| Clusters Memory | used 27 %, reserved 11 % | pods use **more** memory than they request → raise memory requests, or a busy node could evict them |
+| Pods | desired 17, ready 17 | every pod Kubernetes wants is running and Ready |
+| Nodes | available 2, unavailable 0 | both nodes healthy |
+| Control plane | API requests, latency, stored objects, admission latency | small, steady numbers: the API server is not under pressure |
+
 **View performance dashboards** drills down by cluster, namespace,
 node, service, workload, pod and container. The container restarts here
 are the crash-loop test of §5.4:
 
 ![Container Insights performance dashboard: nodes, restarts, CPU, memory, pods](images/09-ci-performance.png)
+
+**How to read it:** *Nodes status* 2 ready / 0 not ready. *Container
+restarts* is 0 now, but the graph shows spikes — the crash-loop pod of
+§5.4, visible here before anyone opened a terminal. *Node CPU* about 5 %,
+*node memory* about 32 %: plenty of room. *Pod CPU/memory over pod limit*
+show each pod's usage as a share of its **limit** — a line climbing to
+100 % means throttling (CPU) or an OOM kill (memory) is next. Use the
+left menu to drill down: Namespaces → Workloads → Pods → Containers.
 
 ### 4.4 Control-plane logs
 
@@ -422,6 +533,13 @@ fields @timestamp, user.username, verb, objectRef.resource, objectRef.name
 The log groups this lesson creates — note the retention column:
 
 ![CloudWatch log groups of the lab, with their retention](images/14-log-groups.png)
+
+**How to read it:** every source has its own log group — Nginx
+(`/ostad-l24/...`), the EKS control plane (`/aws/eks/...`), containers
+and nodes (`/aws/containerinsights/...`). The **Retention** column is the
+one to check on any account: *1 day* is what Terraform set; *Never
+expire* (the two Application Signals groups) keeps growing and keeps
+costing money until someone deletes it.
 
 ### 4.5 A bonus you get by default: Application Signals
 
@@ -443,6 +561,22 @@ service, its fault rate, and its dependency — the external weather API:
 
 ![Application Signals: the backend service and its dependency api.open-meteo.com](images/10-app-signals.png)
 
+**How to read it** — Application Signals is RED (§1) per service, built
+from traces:
+
+| Term | Meaning |
+|---|---|
+| **Fault** | a 5xx — the service failed (its fault) |
+| **Error** | a 4xx — the caller sent a bad request |
+| **Fault rate** | faults ÷ requests |
+| **Dependency** | something the service calls: another service, a database, an external API |
+| **SLI / SLO** | an indicator (e.g. "99.9 % of requests without fault") and the target for it; "No SLO (1)" = one service without a target yet |
+
+Here: `backend` faults on 0.1 % of requests, and its call to
+`api.open-meteo.com` fails 0.28 % of the time — the external weather API
+is the less reliable part. Without traces you would only see "backend
+had some 5xx"; with them you see **which dependency** caused them.
+
 > **Common pitfall: two log groups Terraform doesn't know.** Application
 > Signals created `/aws/application-signals/data` and
 > `/aws/service-events/backend` with **Never expire** (see the screenshot
@@ -454,6 +588,27 @@ service, its fault rate, and its dependency — the external weather API:
 ---
 
 ## 5. Alerts and notifications
+
+**Theory: what makes an alert good.** An alert interrupts a person, so
+it has to be worth it:
+
+- **Actionable** — the reader can do something about it *now*.
+- **Urgent** — it can't wait for working hours (otherwise: a ticket or
+  a dashboard, not a page).
+- **Real** — few false alarms. People stop reading noisy alerts
+  ("alert fatigue"), and then miss the real one.
+
+| Way to decide "bad" | Use it for | Weakness |
+|---|---|---|
+| **Static threshold** (CPU > 70 %) | limits that don't move: disk full, error count | needs you to know "normal"; wrong for metrics with a daily rhythm |
+| **Anomaly band** (§6.2) | metrics with a rhythm: traffic, orders, latency | needs history; first days are blind |
+| **Query over many series** (Metrics Insights) | "any pod in this namespace", fleets that change | one alarm, so one notification for many things |
+| **Composite** (AND/OR of alarms) | page only when symptoms combine; suppress noise | only as good as its children |
+| **SLO burn rate** | "we're using up our error budget too fast" | needs an SLO first (Application Signals can do it) |
+
+**Severity** decides the route: *critical* → wake someone up (phone,
+PagerDuty); *warning* → chat channel; *info* → dashboard only. In
+CloudWatch, that's one SNS topic per severity.
 
 ### 5.1 One topic, many subscribers
 
@@ -488,6 +643,12 @@ arn:aws:sns:ap-south-1:...:ostad-l24-alerts:70ffd2e1-...   <- after
 ```
 
 ![The SNS topic with its confirmed e-mail subscription](images/11-sns-topic.png)
+
+**How to read it:** the topic (by ARN) is the one address every alarm
+publishes to. Each row under *Subscriptions* is one delivery target with
+its protocol (EMAIL here; also SMS, HTTPS, Lambda, SQS, Chatbot).
+**Status: Confirmed** is what matters — *Pending confirmation* means
+nothing is delivered yet.
 
 ### 5.2 The alarms
 
@@ -584,17 +745,44 @@ What to expect, and why each alarm takes the time it does:
 
 ![All alarms: five in ALARM during the test](images/01-alarms.png)
 
+**How to read it:** *State* — In alarm / OK / Insufficient data.
+*Actions enabled* — notifications will be sent (an alarm can be muted
+during maintenance). *Last state update* — sort by it to see the order
+things broke: anomaly first, then 5xx, then pods, then CPU and the
+composite together. That order is your incident timeline.
+
 The composite alarm's timeline, and its two children:
 
 ![Composite alarm web-degraded with its child alarms](images/03-composite-alarm.png)
+
+**How to read it:** the timeline bar is red only where **both** children
+were red at the same time — two short blocks, while each child was red
+for longer. *Child alarms* lists what the rule is made of; *Condition*
+says "All of the alarms go in Alarm" (AND). That gap between the
+children's red and the composite's red is exactly the noise it saves you
+from.
 
 The pod-restart alarm and its query result:
 
 ![The Metrics Insights alarm on pod restarts in namespace weather](images/06-pod-restart-alarm.png)
 
+**How to read it:** the line is the query result — the highest restart
+count of any pod in `weather` per minute. Spikes of 1–2 while the
+crash-loop pod existed, back to 0 after it was deleted. The red text is
+the threshold (> 0); the timeline below turns red each minute a restart
+happened. One alarm covered a pod that didn't exist when the alarm was
+created.
+
 Each state change ran the SNS action — **History** shows it, both ways:
 
 ![Alarm history: state updates and "Successfully executed action" for SNS](images/04-cpu-alarm-history.png)
+
+**How to read it:** every change of state comes in a pair — *State
+update* (e.g. "OK to In alarm") and *Action* ("Successfully executed
+action arn:aws:sns:...") — proof that the notification left. Read the
+pairs as incidents: In alarm at one time, OK at the next = how long it
+lasted. That duration, averaged over incidents, is your **time to
+restore** (§7.1).
 
 One e-mail per state change of each alarm — a test like this sends a
 few dozen. Check delivery with the SNS metrics
@@ -621,6 +809,20 @@ few dozen. Check delivery with the SNS metrics
 
 ## 6. AIOps: DevOps Guru and anomaly detection
 
+**Theory: what "AIOps" means.** Machine learning applied to operations
+data, for jobs that rules do badly:
+
+| Job | Without ML | With ML |
+|---|---|---|
+| Know what's normal | you pick a threshold | the model learns a baseline per metric, with daily/weekly rhythm |
+| Spot the unusual | fires on every crossing | flags values outside the learned range — in both directions |
+| Correlate | 20 alarms from one outage | related anomalies grouped into one "insight" or investigation |
+| Suggest a cause | you dig through graphs and logs | ranks likely causes (a deploy, a config change, one dependency) |
+
+ML doesn't replace understanding: a model only knows "unusual", not
+"bad" — a sale day is unusual and good. Keep static thresholds for hard
+limits (disk full) and use ML where "normal" moves.
+
 ### 6.1 Amazon DevOps Guru — closed to new customers
 
 DevOps Guru was AWS's "AIOps" service: point it at resources (by
@@ -638,6 +840,12 @@ See https://docs.aws.amazon.com/devops-guru/latest/userguide/devops-guru-end-of-
 ```
 
 ![DevOps Guru console: "no longer accepting new customers" banner](images/12-devops-guru.png)
+
+**How to read it:** the blue banner is the end-of-support notice; the
+page below still explains how the service worked — *Select coverage*
+(which resources) → *Data sources* (CloudWatch metrics, logs, CloudTrail,
+Config) → *ML analysis* → *Insights* with recommendations → *Integrations*
+(SNS, EventBridge, OpsCenter).
 
 | Date | What happens |
 |---|---|
@@ -658,6 +866,26 @@ alarm. This lesson doesn't start one, so the cost stays predictable.
 > your CloudFormation/Terraform, or those stacks will fail to update.
 
 ### 6.2 AI-based alerting: CloudWatch anomaly detection
+
+**Theory: how the band is made.**
+
+1. **Training.** CloudWatch fits a model to up to 2 weeks of the
+   metric's history, looking for **trend** (going up slowly?) and
+   **seasonality** (same shape every day? every week?).
+2. **Expected value.** For every moment, the model predicts a value.
+3. **Band.** Around the prediction it draws a band **N standard
+   deviations** wide — N is the number in `ANOMALY_DETECTION_BAND(m1, N)`.
+4. **Alarm.** Above the band, below it, or either — your choice of
+   comparison operator — for M out of N datapoints.
+5. **Keeps learning.** The model retrains as data arrives; you can
+   **exclude** time ranges (an outage, a holiday) so they don't become
+   "normal".
+
+| Band width | Effect |
+|---|---|
+| 1–2 | narrow: catches small deviations, more false alarms |
+| 2 (this lesson) | the usual starting point |
+| 3–4 | wide: only big anomalies, fewer alerts |
 
 A static threshold needs you to know "normal". For traffic that is high
 in the evening and low at night, any single number is wrong half of
@@ -729,6 +957,14 @@ points are outside it:
 
 ![Anomaly detection alarm: Orders leaves the expected band](images/02-anomaly-alarm.png)
 
+**How to read it:** the blue line is the metric; the grey area is the
+band (*Orders (expected)*). The subtitle is the rule in words: "Orders
+is outside the band (width: 2) for 2 datapoints within 10 minutes".
+Points inside the grey are normal whatever their value; the red points
+are the ones that broke the rule. The timeline below shows when the
+alarm was OK (green) and In alarm (red). Note there's no threshold
+number anywhere — the band moves with the time of day.
+
 > **Common pitfall: the band looks wrong after re-sending data.** With
 > the `Sum` statistic, sending a point for a 5-minute slot that already
 > has one **adds** them: the graph jumps to double and the model sees a
@@ -789,6 +1025,14 @@ the `pipeline-failed` alarm e-mails on any failed run:
 
 ![CI/CD dashboard: 5 runs, 0 failed, run duration](images/07-cicd-dashboard.png)
 
+**How to read it:** *Runs (2 days)* — 5 succeeded, 0 failed: deployment
+frequency and change failure rate (0 %) at a glance. *Run duration* —
+the first run took over a minute, the next ones about 40 s: the build
+cache (lesson 23 §5.1) is working; a line creeping upward over weeks
+means the pipeline is getting slower. *Deployments per hour* — how
+releases cluster in time; a red (failed) series rising is the first sign
+of a broken main branch.
+
 ### 7.3 In a real pipeline
 
 Publish from the workflow itself, as its last step, so every run counts —
@@ -837,6 +1081,13 @@ permissions:
 ones side by side (EC2, EKS, `CWAgent`, and our own namespaces):
 
 ![CloudWatch overview: alarms by service and recent alarms](images/13-cloudwatch-overview.png)
+
+**How to read it:** *Alarms by AWS service* groups every alarm by the
+namespace it watches — the red share of `Ostad/Lesson24` says "something
+in our app is alarming", while EC2, EKS, `CWAgent` and `Ostad/CICD` are
+all green. *Recent alarms* shows the last ones to fire with their graphs.
+This is the page to open first in an incident: which **area** is
+red, before which **metric**.
 
 ---
 
