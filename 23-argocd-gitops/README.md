@@ -20,8 +20,8 @@
 > runs, and the **screenshots** were taken in Chrome on the same screens.
 > Verified: 5 CI runs, 8 Argo CD syncs, self-heal, a Git rollback, 4
 > canary releases (analysis passed every time), promote, abort and retry,
-> and the end-to-end test of lesson 20 (6/6). Not run: the clean-up (§12)
-> — everything was left running for class.
+> and the end-to-end test of lesson 20 (6/6). The clean-up (§12) was run on
+> 2026-12-08.
 
 **Contents**
 
@@ -1357,7 +1357,8 @@ And the app after all of this — build and API on the same tag:
 
 ## 12. Clean up
 
-Not run — the setup was left running for class. Order matters: delete
+Run on 2026-12-08 (UTC); every check in step 5 came back empty. Order
+matters: delete
 `root` first, or it re-creates the other Applications.
 
 **1. Stop the app of apps, then delete each app *with* its resources.**
@@ -1387,15 +1388,18 @@ kubectl --context k3s-dev delete -k 23-argocd-gitops/argocd/install
 kubectl --context k3s-dev delete namespace argocd
 ```
 
-**4. Leftovers of kube-prometheus-stack outside its namespace** (if any
-survived step 1):
+**4. Leftovers outside the namespaces.** Helm charts keep their CRDs on
+uninstall, so the Argo Rollouts and Prometheus Operator CRDs survive
+step 1, and so does the kubelet Service that kube-prometheus-stack puts
+in `kube-system`:
 
 ```bash
 kubectl --context k3s-dev get crd -o name | grep -E 'monitoring.coreos.com|argoproj.io'
 kubectl --context k3s-dev -n kube-system get svc -o name | grep kps-
 ```
 
-Delete what those list. On GitHub: the two packages under **your profile
+Check that no other app uses them (`kubectl get servicemonitors -A`
+should be empty), then delete what those list. On GitHub: the two packages under **your profile
 → Packages**; the workflow can stay (it only runs on changes to
 `frontend/` or `backend/`), or delete `.github/workflows/gitops-build.yml`.
 
