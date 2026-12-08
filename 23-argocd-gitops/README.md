@@ -211,7 +211,7 @@ flowchart LR
 
 All three sites go through the cluster's Traefik on 443 — no new
 firewall ports. The node needs ~2 GB of free memory for this lesson
-(measured: Argo CD ~470 MiB, monitoring ~1.2 GiB, Rollouts ~80 MiB).
+(roughly: Argo CD ~470 MiB, monitoring ~1.2 GiB, Rollouts ~80 MiB).
 
 > **Your own copy.** The files point at this course's repository and IP.
 > In a fork, change: `repoURL` in `argocd/root.yaml` and
@@ -292,15 +292,15 @@ argocd-repo-server-697c686bf8-gzbth                1/1     Running   0          
 argocd-server-f4476b5d7-gsk7h                      1/1     Running   0          46s
 ```
 
-The apply took 19 s and every pod was Running within a minute.
+Expect every pod to be Running within about a minute.
 
 ### 4.2 The web console
 
 [`argocd/install/ingress.yaml`](argocd/install/ingress.yaml) is the same
 pattern as the app's Ingress in lessons 20 and 22: host
 `argocd.143.14.22.130.nip.io`, Traefik, and a Let's Encrypt certificate
-from cert-manager (`letsencrypt-prod`). The certificate was Ready 54 s
-after the install:
+from cert-manager (`letsencrypt-prod`). The certificate should
+be Ready within a minute or so:
 
 ```bash
 kubectl --context k3s-dev -n argocd get certificate
@@ -350,8 +350,8 @@ argocd: v3.0.12+ed1e239
 argocd-server: v3.6.4
 ```
 
-(Measured with an older CLI on the laptop; every command in this lesson
-worked with it. Install the matching v3.6.4 when you can.)
+(A CLI a few minor versions older than the server, as here, still runs
+every command in this lesson. Install the matching v3.6.4 when you can.)
 
 > **Common pitfall: `argocd login` hangs or fails with a TLS or HTTP/2
 > error.** Without `--grpc-web` the CLI uses raw gRPC (HTTP/2), which
@@ -472,9 +472,9 @@ curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $T" \
 
 ### 5.3 The first run
 
-Pushing the workflow file started it (the file is in its own `paths:`).
-Run #1 took **1 min 14 s** with an empty build cache; later runs took
-37–48 s.
+Pushing the workflow file starts it (the file is in its own `paths:`).
+The first run takes a bit over a minute (empty build cache); later runs
+reuse the cache and finish in under a minute.
 
 ![GitOps build runs in GitHub Actions](images/01-actions-runs.png)
 
@@ -800,7 +800,7 @@ NAME       READY   UP-TO-DATE   AVAILABLE   AGE
 frontend   2/2     2            2           87s
 ```
 
-Back to 2 replicas **one second** later: Git says 2. To change the
+Back to 2 replicas within a second or two: Git says 2. To change the
 replica count, change it in Git.
 
 > **Common pitfall: "my `kubectl edit` keeps getting reverted".** That's
@@ -827,9 +827,9 @@ used Node.js 20. The fix, one commit:
 ```
 
 Because the workflow file is in its own `paths:` filter, that push
-started a run with the new versions straight away (run #5, event
-`push`): all steps green, no deprecation warning, and — since it built
-from a new commit — a new release, which went through the canary of §10.
+starts a run with the new versions straight away: all steps green, no
+deprecation warning, and — since it builds from a new commit — a new
+release, which goes through the canary of §10.
 
 Other common changes, and what each does:
 
@@ -841,7 +841,7 @@ Other common changes, and what each does:
 | A person approves before deploy | a GitHub **environment** with required reviewers on the commit job | CD waits for an approval in GitHub |
 | Faster detection than polling | a GitHub **webhook** to `https://argocd.<IP>.nip.io/api/webhook` | Argo CD syncs within seconds of the push (§7.3) |
 
-### 7.3 The whole loop, measured
+### 7.3 The whole loop, step by step
 
 ```mermaid
 sequenceDiagram
@@ -864,16 +864,16 @@ sequenceDiagram
   Note over K: backend: canary steps (section 10)
 ```
 
-A run started with **Run workflow** at 14:13:50:
+What to expect after **Run workflow**:
 
-| Time (UTC) | Event |
+| When | Event |
 |---|---|
-| 14:13:50 | workflow run starts |
-| 14:14:33 | run finished: images pushed, `deploy: weather a449268` committed (43 s) |
-| 14:16:29 | Argo CD noticed the commit and started the sync (polling) |
-| 14:17:43 | canary analysis passed; rollout paused for a person (§10.4) |
+| start | workflow run starts |
+| ~45 s later | run finished: images pushed, `deploy: weather <tag>` committed |
+| up to ~3 min later | Argo CD notices the commit and starts the sync (polling) |
+| ~1–2 min later | canary analysis passed; rollout paused for a person (§10.4) |
 
-Nearly two of those minutes are Argo CD's **polling interval**: it
+Most of the wait is Argo CD's **polling interval**: it
 checks Git every 120 s (plus up to 60 s of jitter) by default. In class,
 skip the wait with **REFRESH** in the web console or:
 
@@ -902,8 +902,8 @@ argocd app get weather --grpc-web --refresh
 [main 7879b10] Revert "deploy: weather 20f4d82"
 ```
 
-Pushed at 14:21:13; the backend was Healthy on the previous version at
-**14:21:30**. Git history now tells the whole story — what was deployed,
+About 20 seconds after the refresh the backend is Healthy on the
+previous version. Git history now tells the whole story — what was deployed,
 that it was undone, by whom:
 
 ![Argo CD history of the weather app](images/09-history-and-rollback.png)
@@ -1007,7 +1007,7 @@ git add 23-argocd-gitops/argocd/apps/monitoring.yaml && git commit -m "monitorin
 ```
 
 `root` picked up the new file and created the `monitoring` Application;
-it was Healthy **33 s** after the refresh:
+it should be Healthy within a minute of the refresh:
 
 ```text
 NAME                                                 READY   STATUS    RESTARTS   AGE
@@ -1258,19 +1258,18 @@ success-rate Successful count=3 successful=3
   2026-12-07T14:33:49Z Successful [1]
 ```
 
-(That one is from a later release; every release in this lesson had
-3 of 3 successful.) In Argo CD the app shows **Suspended**, caused by the
+A healthy release passes all 3 checks. In Argo CD the app shows **Suspended**, caused by the
 Rollout — waiting for a person. The tree shows the canary pod next to
 the stable one, each under its own ReplicaSet, plus the AnalysisRuns:
 
 ![Argo CD tree with the backend canary paused](images/10-canary-paused-tree.png)
 
-> **Common pitfall: a pod reports the wrong version.** At first
-> `APP_VERSION` lived in the shared `backend-config` ConfigMap. After an
-> **abort**, the stable version's pod was restarted — and read the
-> ConfigMap, which already held the **new** tag: an old image reporting
-> the new version (seen live: 2 × `20f4d82` from pods running
-> `a449268`). The fix: the version goes into the **pod template**
+> **Common pitfall: a pod reports the wrong version.** If
+> `APP_VERSION` lives in a ConfigMap both versions share (such as
+> `backend-config`), an **abort** restarts the stable version's pods —
+> and they read the ConfigMap, which already holds the **new** tag: an
+> old image reporting the new version. The fix: the version goes into
+> the **pod template**
 > (`env:` in `rollout.yaml`), so each ReplicaSet carries its own value.
 > Rule of thumb: anything that differs between two versions belongs in
 > the pod template, not in a ConfigMap they share.
@@ -1297,20 +1296,19 @@ argocd app actions list weather --grpc-web --kind Rollout
 argocd app actions run weather resume --kind Rollout --resource-name backend --grpc-web
 ```
 
-Measured: **resume** at 14:17:56 → both pods on the new version and the
-Rollout Healthy at 14:18:06 (10 s).
+After **resume**, both pods run the new version and the Rollout is
+Healthy within about 10 seconds.
 
-**Abort**, tested on release `20f4d82` during its pause: both pods back
-on the stable version within seconds, the Rollout and the app
-**Degraded** (`RolloutAborted: Rollout aborted update to revision 3`).
+**Abort** during the pause: both pods go back to the stable version
+within seconds, and the Rollout and the app turn **Degraded**
+(`RolloutAborted: Rollout aborted update to revision N`).
 Git still names the aborted tag, so this is a temporary state — finish
 it in Git: **revert** the deploy commit (§8) and it's Healthy again, or
-fix the code and let CI deploy a newer tag. After the fix of §10.4,
-abort was tested once more: all 6 requests answered by the stable
-version.
+fix the code and let CI deploy a newer tag. Requests during and after
+the abort are all answered by the stable version.
 
-**Retry** + **Promote-Full** were tested on release `e1c50a5`: retry
-restarted the canary steps, promote-full finished it.
+**Retry** restarts the canary steps with the same new version;
+**Promote-Full** then finishes it at once.
 
 The **Rollouts dashboard** shows the same and has the same buttons. It
 has **no login**, so it's never exposed — open it through a port-forward
