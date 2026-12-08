@@ -1,0 +1,15 @@
+# A pod that crashes every few seconds, to trip the pod-restart alarm
+# (README §5.3). Apply, watch the alarm, then delete it.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: crashloop-demo
+  labels: { app: crashloop-demo }
+spec:
+  containers:
+    - name: crash
+      image: busybox:1.37
+      command: ["sh", "-c", "echo 'starting... and failing'; sleep 5; exit 1"]
+      resources:
+        requests: { cpu: 5m, memory: 8Mi }
+        limits: { memory: 16Mi }

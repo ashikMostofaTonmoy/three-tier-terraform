@@ -1434,4 +1434,4 @@ pods `kubectl --context k3s-dev -n weather describe pod NAME`.
 
 ---
 
-**Next:** this is the last lesson so far. Back to the [course overview](../README.md).
+**Next:** [24 — Monitoring with Amazon CloudWatch](../24-cloudwatch-monitoring/) — servers, EKS, alerts, anomaly detection and CI/CD metrics in AWS.

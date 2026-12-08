@@ -1,0 +1,52 @@
+# The weather app on the lesson's EKS cluster, so Container Insights has
+# a real workload to show (README §4). Lesson 22's manifests as the base,
+# with four changes for a throw-away EKS cluster:
+#   - images from GHCR (built by lesson 23's workflow), not localhost/
+#   - Postgres on an emptyDir: no EBS volume to pay for or forget
+#   - no Ingress (there's no Traefik here; we use port-forward)
+#   - a load generator, so the graphs move
+#
+#   kubectl --context l24-eks create namespace weather
+#   kubectl --context l24-eks -n weather create secret generic postgres-secret --from-literal=POSTGRES_PASSWORD=...
+#   kubectl kustomize --load-restrictor LoadRestrictionsNone 24-cloudwatch-monitoring/k8s | kubectl --context l24-eks apply -f -
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: weather
+resources:
+  - ../../22-jenkins-cicd/k8s/app
+  - load-generator.yaml
+configMapGenerator:
+  - name: db-migrations
+    files:
+      - ../../database/migrations/001_create_search_history.sql
+generatorOptions:
+  disableNameSuffixHash: true # lesson 22's Job mounts it by this exact name
+images:
+  - name: localhost/three-tier-backend
+    newName: ghcr.io/ashikmostofatonmoy/three-tier-backend
+    newTag: 491b677
+  - name: localhost/three-tier-frontend
+    newName: ghcr.io/ashikmostofatonmoy/three-tier-frontend
+    newTag: 491b677
+patches:
+  - target: { kind: ConfigMap, name: backend-config }
+    patch: |-
+      - op: replace
+        path: /data/APP_VERSION
+        value: "491b677"
+  - target: { kind: StatefulSet, name: postgres }
+    patch: |-
+      - op: remove
+        path: /spec/volumeClaimTemplates
+      - op: add
+        path: /spec/template/spec/volumes
+        value:
+          - name: data
+            emptyDir: {}
+  - target: { kind: Ingress, name: weather }
+    patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: weather

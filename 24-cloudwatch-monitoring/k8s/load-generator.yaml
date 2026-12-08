@@ -1,0 +1,33 @@
+# Steady traffic for the dashboards: the page, /health and a forecast
+# (which writes to Postgres) every second, through the Services.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: load-generator
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: load-generator }
+  template:
+    metadata:
+      labels: { app: load-generator }
+    spec:
+      containers:
+        - name: curl
+          image: curlimages/curl:8.17.0
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                curl -s -o /dev/null http://frontend/
+                curl -s -o /dev/null http://backend:3000/health
+                curl -s -o /dev/null "http://backend:3000/api/v1/forecast?latitude=23.81&longitude=90.41&city=load-test"
+                sleep 1
+              done
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100
+            allowPrivilegeEscalation: false

@@ -401,6 +401,23 @@ All `0` (assuming nothing else lives in the account) means nothing is billing.
 | Basic Server Monitoring Setup | [23](23-argocd-gitops/) §9 |
 | *Extra:* progressive delivery with Argo Rollouts | [23](23-argocd-gitops/) §10 |
 
+### Monitoring with Amazon CloudWatch
+
+| # | Lesson | What it covers |
+|---|---|---|
+| [24](24-cloudwatch-monitoring/) | CloudWatch for servers, EKS and CI/CD | CloudWatch concepts; an EC2 server with the CloudWatch agent (memory, disk, Nginx logs, a metric filter); EKS 1.36 with the CloudWatch Observability add-on (Container Insights, control-plane logs, Application Signals); SNS e-mail alerts; static, log-based, Metrics Insights, composite and anomaly-detection alarms, all forced into ALARM and back; DevOps Guru's end of support and its replacements; CI/CD metrics from GitHub Actions; console screenshots; everything in Terraform in Mumbai, run and deleted for ~$0.25 |
+
+**Syllabus map — Monitoring with CloudWatch**
+
+| Topic | Where it's taught |
+|---|---|
+| AWS CloudWatch setup and integration | [24](24-cloudwatch-monitoring/) §1, §3 |
+| Monitoring Kubernetes clusters | [24](24-cloudwatch-monitoring/) §4 |
+| Alerts and notifications configuration | [24](24-cloudwatch-monitoring/) §5 |
+| AWS DevOps Guru (built-in AIOps tool) | [24](24-cloudwatch-monitoring/) §6.1 — closed to new customers since 2026-10-29; concepts, the end-of-support notice and AWS's replacements |
+| AI-based alerting with CloudWatch Anomaly Detection | [24](24-cloudwatch-monitoring/) §6.2 |
+| Best practices for CI/CD monitoring | [24](24-cloudwatch-monitoring/) §7 |
+
 ## Repo layout
 
 ```sh
@@ -415,7 +432,7 @@ three-tier-terraform/
 ├── .github/workflows/                # lesson 15 (asg-deploy.yml), 16 (blue-green-deploy.yml),
 │                                      18 (docker-deploy.yml) — manual trigger;
 │                                      23 (gitops-build.yml) — on push to frontend/, backend/
-├── 01-terraform-fundamentals/ .. 23-argocd-gitops/   (19-20: Kubernetes manifests + Helm values; 21: Zabbix on a VM; 22: Jenkinsfiles; 23: Argo CD Applications; no Terraform)
+├── 01-terraform-fundamentals/ .. 24-cloudwatch-monitoring/   (19-20: Kubernetes manifests + Helm values; 21: Zabbix on a VM; 22: Jenkinsfiles; 23: Argo CD Applications; 24: Terraform again, CloudWatch + EKS)
 │   └── modules/                      each lesson's own COPY of whichever modules it needs —
 │                                      cd in, terraform init, and it works with nothing
 │                                      outside that folder
