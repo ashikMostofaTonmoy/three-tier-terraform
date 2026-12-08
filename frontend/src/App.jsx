@@ -37,7 +37,7 @@ export default function App() {
   return (
     <div className="page">
       <header className="header">
-        <h1>Weather Board</h1>
+        <h1>Welcome to Weather Board</h1>
         <p className="subtitle">A tiny frontend, deployed the DevOps way.</p>
       </header>
 

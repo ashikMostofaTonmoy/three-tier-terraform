@@ -119,3 +119,5 @@ process.on('SIGTERM', () => {
 });
 
 startMetricsServer();
+
+// addding a comment to test the new commit
